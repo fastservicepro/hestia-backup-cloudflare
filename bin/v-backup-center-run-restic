@@ -1,8 +1,22 @@
 #!/usr/bin/env bash
 # Cron entry: run stock v-backup-user-restic per user, skipping module-disabled users.
+# options: --dry-run
 set -euo pipefail
 source /usr/local/hestia-backup-center/lib/common.sh
 require_root
+
+dry_run=0
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--dry-run) dry_run=1; shift ;;
+	-h | --help)
+		die_json 2 "usage: [--dry-run]"
+		;;
+	*)
+		die_json 2 "unknown argument"
+		;;
+	esac
+done
 
 ensure_policy_layout
 
@@ -24,6 +38,10 @@ while IFS= read -r user; do
 		skipped+=("$user:suspended")
 		continue
 	fi
+	if [[ "$dry_run" -eq 1 ]]; then
+		ran+=("$user")
+		continue
+	fi
 	if hestia_cmd v-backup-user-restic "$user"; then
 		ran+=("$user")
 		log_msg INFO "restic ok: $user"
@@ -42,5 +60,6 @@ _json_array() {
 	fi
 }
 
-printf '{"ok":true,"ran":%s,"skipped":%s}\n' \
+printf '{"ok":true,"dry_run":%s,"ran":%s,"skipped":%s}\n' \
+	"$([[ $dry_run -eq 1 ]] && echo true || echo false)" \
 	"$(_json_array "${ran[@]}")" "$(_json_array "${skipped[@]}")"

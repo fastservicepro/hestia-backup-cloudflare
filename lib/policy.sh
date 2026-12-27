@@ -455,6 +455,29 @@ find_restic_cron_line() {
 	read_hestiaweb_crontab | grep -F "$RESTIC_CRON_MARKER" | head -n1 || true
 }
 
+_restic_cron_schedule_from_crontab() {
+	local existing
+	existing=$(read_hestiaweb_crontab)
+	python3 - "$existing" "$RESTIC_CRON_MARKER" <<'PY'
+import re, sys
+
+text, marker = sys.argv[1], sys.argv[2]
+cron_re = re.compile(
+    r"^([0-9*/,-]+\ +[0-9*/,-]+\ +[0-9*/,-]+\ +[0-9*/,-]+\ +[0-9*/,-]+)\ +"
+)
+for ln in text.splitlines():
+    s = ln.strip()
+    if not s or s.startswith("#"):
+        continue
+    if marker in ln or "v-backup-users-restic" in ln:
+        m = cron_re.match(s)
+        if m:
+            print(m.group(1))
+            raise SystemExit(0)
+raise SystemExit(1)
+PY
+}
+
 ensure_restic_cron() {
 	local schedule=${1:-0 3 * * *}
 	local existing new_body line
@@ -468,6 +491,8 @@ filtered = []
 for ln in lines:
     if marker in ln:
         continue
+    if "v-backup-users-restic" in ln:
+        continue
     if ln.strip():
         filtered.append(ln)
 filtered.append(new_line)
@@ -477,6 +502,20 @@ if filtered:
 PY
 )
 	write_hestiaweb_crontab "$new_body"
+}
+
+# Replace stock v-backup-users-restic cron with module wrapper (schedule unchanged).
+migrate_restic_cron_to_wrapper() {
+	local existing schedule
+	existing=$(read_hestiaweb_crontab)
+	if echo "$existing" | grep -F "$RESTIC_CRON_MARKER" | grep -Fq "v-backup-center-run-restic"; then
+		return 0
+	fi
+	schedule=$(_restic_cron_schedule_from_crontab 2>/dev/null || true)
+	if [[ -z "$schedule" ]]; then
+		schedule=$(python3 -c "import json; print(json.load(open('$BC_POLICY_DEFAULT')).get('restic_cron','0 3 * * *'))" 2>/dev/null || echo "0 3 * * *")
+	fi
+	ensure_restic_cron "$schedule"
 }
 
 ensure_orchestrator_cron() {

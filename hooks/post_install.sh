@@ -26,6 +26,7 @@ for cmd in \
 	v-backup-center-set-prefix \
 	v-backup-center-run \
 	v-backup-center-run-orchestrator \
+	v-backup-center-run-restic \
 	v-backup-center-policy-get \
 	v-backup-center-policy-set \
 	v-backup-center-ensure-restic-cron \
@@ -102,6 +103,11 @@ PY
 
 if [[ -x "$MODULE/bin/v-backup-center-policy-get" ]]; then
 	"$MODULE/bin/v-backup-center-policy-get" --default >/dev/null 2>&1 || true
+fi
+if [[ -f "$MODULE/lib/common.sh" ]]; then
+	# shellcheck source=/dev/null
+	source "$MODULE/lib/common.sh"
+	migrate_restic_cron_to_wrapper 2>/dev/null || true
 fi
 if [[ -x "$MODULE/bin/v-backup-center-set-schedule" ]] && \
 	crontab -u hestiaweb -l 2>/dev/null | grep -F 'hestia-backup-center' | grep -q 'v-backup-users' && \
