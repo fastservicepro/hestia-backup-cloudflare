@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# One-liner installer (pin a release tag; do not use floating main).
+# One-liner installer: clones the latest GitHub Release tag (not floating main).
 #
-#   curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.1/install-remote.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.2/install-remote.sh | bash
 #
 # Optional:
-#   bash install-remote.sh --ref v0.3.1
+#   bash install-remote.sh --ref v0.3.2
 set -euo pipefail
 
 if [[ $(id -u) -ne 0 ]]; then
@@ -13,8 +13,8 @@ if [[ $(id -u) -ne 0 ]]; then
 fi
 
 REPO_URL="${HESTIA_BACKUP_CENTER_REPO:-https://github.com/fastservicepro/hestia-backup-cloudflare.git}"
-REF="${HESTIA_BACKUP_CENTER_REF:-v0.3.1}"
 SRC_DIR="${HESTIA_BACKUP_CENTER_SRC:-/usr/local/src/hestia-backup-cloudflare}"
+REF="${HESTIA_BACKUP_CENTER_REF:-}"
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -23,6 +23,7 @@ while [[ $# -gt 0 ]]; do
 	--src) SRC_DIR=$2; shift 2 ;;
 	-h | --help)
 		echo "Usage: $0 [--repo URL] [--ref TAG] [--src DIR]"
+		echo "Without --ref, installs the latest GitHub Release (not main)."
 		exit 0
 		;;
 	*)
@@ -31,6 +32,51 @@ while [[ $# -gt 0 ]]; do
 		;;
 	esac
 done
+
+fetch_latest_release_tag() {
+	local slug api tmp code body tag redirect
+	slug="${HESTIA_BACKUP_CENTER_GITHUB_REPO:-fastservicepro/hestia-backup-cloudflare}"
+	api="https://api.github.com/repos/${slug}/releases/latest"
+	if ! command -v curl >/dev/null 2>&1; then
+		echo "curl is required to resolve the latest GitHub release." >&2
+		return 1
+	fi
+	tmp=$(mktemp)
+	trap 'rm -f "$tmp"' RETURN
+	code=$(curl -sS -o "$tmp" -w '%{http_code}' \
+		-H 'Accept: application/vnd.github+json' \
+		-H 'User-Agent: hestia-backup-center-install' \
+		"$api" 2>/dev/null) || code="000"
+	body=$(cat "$tmp" 2>/dev/null || true)
+	if [[ "$code" == "200" ]]; then
+		tag=$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("tag_name","").strip())' <<<"$body" 2>/dev/null || true)
+		if [[ -n "$tag" ]]; then
+			printf '%s' "$tag"
+			return 0
+		fi
+		echo "GitHub API returned 200 but no tag_name for ${slug}." >&2
+		return 1
+	fi
+	if [[ "$code" == "404" ]]; then
+		redirect=$(curl -sS -o /dev/null -w '%{url_effective}' -L \
+			"https://github.com/${slug}/releases/latest" 2>/dev/null || true)
+		if [[ "$redirect" =~ /tag/(v[^/?#]+) ]]; then
+			printf '%s' "${BASH_REMATCH[1]}"
+			return 0
+		fi
+		echo "Cannot resolve latest GitHub release for ${slug} (HTTP 404). The repository may be private or unreachable without authentication. Set HESTIA_BACKUP_CENTER_REF or pass --ref TAG. This installer does not use the main branch." >&2
+		return 1
+	fi
+	echo "Cannot resolve latest GitHub release for ${slug} (GitHub API HTTP ${code}). Set HESTIA_BACKUP_CENTER_REF or pass --ref TAG. No fallback to main." >&2
+	return 1
+}
+
+if [[ -z "$REF" ]]; then
+	if ! REF=$(fetch_latest_release_tag); then
+		exit 1
+	fi
+	echo "==> Latest GitHub release: $REF"
+fi
 
 if [[ ! -d /usr/local/hestia ]]; then
 	echo "Hestia Control Panel not found in /usr/local/hestia" >&2
@@ -54,7 +100,7 @@ if [[ -d "$SRC_DIR/.git" ]]; then
 else
 	rm -rf "$SRC_DIR"
 	if ! git clone --branch "$REF" --depth 1 "$REPO_URL" "$SRC_DIR" 2>/dev/null; then
-		echo "Git clone failed (repo may not exist yet). Copy this directory to the server and run install.sh:" >&2
+		echo "Git clone failed for ref ${REF} (repo may be private or missing). Copy this directory to the server and run install.sh:" >&2
 		echo "  scp -r hestia-backup-cloudflare root@server:/usr/local/src/" >&2
 		echo "  ssh root@server 'bash /usr/local/src/hestia-backup-cloudflare/install.sh'" >&2
 		exit 1

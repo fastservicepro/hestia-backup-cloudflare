@@ -397,6 +397,34 @@
 
 	document.getElementById("hbc-remote")?.addEventListener("input", updateRemoteWarn);
 
+	document.getElementById("hbc-check-update-btn")?.addEventListener("click", async () => {
+		const log = document.getElementById("hbc-update-result");
+		if (!log) return;
+		log.hidden = false;
+		log.textContent = "…";
+		const j = await api("check_update", null, "POST");
+		if (j.ok) {
+			log.classList.remove("hbc-log--error");
+			let msg =
+				_("Installed") +
+				": " +
+				(j.installed_version || "—") +
+				"\n" +
+				_("Latest release") +
+				": " +
+				(j.latest_tag || j.latest_version || "—");
+			msg +=
+				"\n" +
+				(j.update_available
+					? _("A newer release is available. Re-run install-remote.sh or install.sh on the server to upgrade.")
+					: _("You are on the latest release."));
+			log.textContent = msg;
+		} else {
+			log.classList.add("hbc-log--error");
+			log.textContent = j.error || _("Update check failed") + "\n" + JSON.stringify(j, null, 2);
+		}
+	});
+
 	document.getElementById("hbc-test-btn")?.addEventListener("click", async () => {
 		const log = document.getElementById("hbc-test-result");
 		log.hidden = false;

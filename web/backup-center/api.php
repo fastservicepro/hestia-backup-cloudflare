@@ -295,6 +295,11 @@ switch ($action) {
 		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
 		break;
 
+	case "check_update":
+		[$rc, $raw, $json] = bc_exec("$bin /usr/local/hestia/bin/v-backup-center-check-update");
+		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
+		break;
+
 	default:
 		echo json_encode(["ok" => false, "error" => "unknown action"]);
 }

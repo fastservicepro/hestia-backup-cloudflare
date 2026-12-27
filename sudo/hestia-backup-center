@@ -2,6 +2,7 @@
 Defaults:hestiaweb !requiretty
 
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-status ""
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-check-update ""
 
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-configure-rclone --repair-host
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-configure-rclone --json-file *

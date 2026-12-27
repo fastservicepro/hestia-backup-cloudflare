@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# info: compare installed module version with latest GitHub release (read-only)
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+source /usr/local/hestia-backup-center/lib/github_release.sh
+require_root
+
+if [[ $# -gt 0 ]]; then
+	die_json 1 "this command accepts no arguments"
+fi
+
+installed=$(tr -d '[:space:]' <"$BC_ROOT/VERSION" 2>/dev/null || echo "0.0.0")
+installed_norm="${installed#v}"
+slug=$(hestia_bc_github_repo_slug)
+
+err_tmp=$(mktemp)
+trap 'rm -f "$err_tmp"' EXIT
+tag=""
+if ! tag=$(fetch_github_latest_release_tag 2>"$err_tmp"); then
+	err=$(tr -d '\r' <"$err_tmp" | tail -n 3 || true)
+	[[ -z "$err" ]] && err="Failed to resolve latest GitHub release for ${slug}."
+	die_json 2 "$err"
+fi
+
+latest_norm="${tag#v}"
+update_available="false"
+if [[ "$installed_norm" != "$latest_norm" ]]; then
+	top=$(printf '%s\n%s\n' "$installed_norm" "$latest_norm" | sort -V | tail -1)
+	[[ "$top" == "$latest_norm" ]] && update_available="true"
+fi
+
+printf '{"ok":true'
+printf ',"installed_version":"%s"' "$(json_escape "$installed")"
+printf ',"latest_version":"%s"' "$(json_escape "$latest_norm")"
+printf ',"latest_tag":"%s"' "$(json_escape "$tag")"
+printf ',"update_available":%s' "$update_available"
+printf ',"repository":"%s"' "$(json_escape "$slug")"
+printf '}\n'

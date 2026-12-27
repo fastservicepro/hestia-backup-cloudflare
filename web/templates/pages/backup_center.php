@@ -123,8 +123,12 @@
 				<button type="button" class="button" id="hbc-test-btn">
 					<i class="fas fa-vial"></i> <?= _("Test R2 connection") ?>
 				</button>
+				<button type="button" class="button button-secondary" id="hbc-check-update-btn">
+					<i class="fas fa-cloud-arrow-down"></i> <?= _("Check for updates") ?>
+				</button>
 			</div>
 			<div id="hbc-test-result" class="hbc-log hbc-log--error" hidden></div>
+			<div id="hbc-update-result" class="hbc-log" hidden></div>
 			<div class="hbc-remotes-list" id="hbc-remotes-panel" hidden>
 				<strong><?= _("Module rclone remotes") ?></strong>
 				<p class="u-text-small u-mb10"><?= _("Only remotes registered by this module can be deleted here.") ?></p>
