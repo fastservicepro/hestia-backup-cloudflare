@@ -38,7 +38,7 @@
 			li.classList.toggle("is-active", li.dataset.step === String(n));
 			li.addEventListener("click", () => showPanel(li.dataset.step));
 		});
-		if (String(n) === "6") loadRestoreUsersOverview();
+		if (String(n) === "backups") loadRestoreUsersOverview();
 	}
 
 	document.querySelectorAll(".hbc-steps li").forEach((li) => {
@@ -100,15 +100,24 @@
 			return `<strong>${_("Incremental backups are not scheduled on this server.")}</strong>`;
 		}
 		const human = describeResticCronSchedule(schedule);
-		return (
-			`<strong>${_("Live incremental run time")}:</strong> ${human}` +
-			` <span class="u-text-small">(<code>${schedule}</code>)</span>`
-		);
+		return `<strong>${_("Live incremental run time")}:</strong> ${human}`;
 	}
 
 	function updateIncrementalScheduleNote(j) {
 		const el = document.getElementById("hbc-incremental-schedule-note");
 		if (el) el.innerHTML = incrementalScheduleNoteHtml(j);
+	}
+
+	function describeFullSchedule(pd) {
+		const s = inferScheduleFromPolicy(pd);
+		const hm = String(s.hour).padStart(2, "0") + ":00";
+		if (s.mode === "weekly") {
+			return _("Weekly") + " " + (WEEKDAY_LABELS[s.weekday] || s.weekday) + " " + _("at") + " " + hm;
+		}
+		if (s.mode === "interval") {
+			return _("Every") + " " + s.interval + " " + _("days") + " " + _("at") + " " + hm;
+		}
+		return _("Daily") + " " + _("at") + " " + hm;
 	}
 
 	function renderSummary(j) {
@@ -120,45 +129,69 @@
 		}
 		const st = j.state || {};
 		const target = [st.remote, st.bucket, st.prefix].filter(Boolean).join(" · ");
+		const keepBackups =
+			(j.retention && (j.retention.keep_backups ?? j.retention.retention_days)) || "—";
+		const incrOn = (j.backup_incremental || "").toLowerCase() === "yes";
+		const resticHuman = describeResticCronSchedule(extractResticCronSchedule(j));
+		const incrLabel = incrOn
+			? _("Enabled") + (resticHuman ? " · " + resticHuman : "")
+			: _("Disabled");
+		el.innerHTML = `
+			<dl>
+				<dt>${_("Version")}</dt><dd>${j.version || "—"}</dd>
+				<dt>${_("Cloud storage")}</dt><dd>${target || _("not configured")}</dd>
+				<dt>${_("rclone")}</dt><dd>${badge(j.rclone_installed, _("installed"), _("missing"))}</dd>
+				<dt>${_("Default full schedule")}</dt><dd>${describeFullSchedule(j.policy_default)}</dd>
+				<dt>${_("Full backups kept")}</dt><dd>${keepBackups}</dd>
+				<dt>${_("Incremental (restic)")}</dt><dd>${incrLabel}</dd>
+				<dt>${_("Automatic updates")}</dt><dd>${j.auto_update_enabled ? _("On") : _("Off")}</dd>
+			</dl>`;
+		renderTechnicalSummary(j);
+		renderResticSummary(j);
+		renderUsersTable(j.policy_users || []);
+	}
+
+	function renderTechnicalSummary(j) {
+		const el = document.getElementById("hbc-status-technical");
+		if (!el) return;
+		if (!j || !j.ok) {
+			el.innerHTML = `<p>${_("Error loading status")}</p>`;
+			return;
+		}
 		const rcloneInSystem = (j.backup_system || "")
 			.split(",")
 			.map((s) => s.trim())
 			.includes("rclone");
-		const keepBackups =
-			(j.retention && (j.retention.keep_backups ?? j.retention.retention_days)) || "—";
 		const hestiaHost =
 			j.backup_host ||
 			(j.hestia_rclone_backup && j.hestia_rclone_backup.host) ||
 			"—";
 		const hestiaPath = j.backup_path || (j.hestia_rclone_backup && j.hestia_rclone_backup.path) || "";
-		el.innerHTML = `
-			<dl>
-				<dt>${_("Version")}</dt><dd>${j.version || "—"}</dd>
-				<dt>${_("Backup system")}</dt><dd>${j.backup_system || "—"} ${rcloneInSystem ? badge(true, "rclone", "") : ""}</dd>
-				<dt>${_("Active remote / path")}</dt><dd>${target || _("not configured")}</dd>
-				<dt>${_("Hestia backup host (rclone)")}</dt><dd>${hestiaHost}${hestiaPath ? " → " + hestiaPath : ""}</dd>
-				<dt>${_("rclone")}</dt><dd>${badge(j.rclone_installed, _("installed"), _("missing"))}</dd>
-				<dt>${_("Orchestrator cron")}</dt><dd>${badge(j.cron_configured, _("configured"), _("not set"))}<br><span class="u-text-small">${j.cron_line || ""}</span></dd>
-				<dt>${_("Default full schedule")}</dt><dd>${(j.policy_default && j.policy_default.schedule_cron) || "—"} <span class="u-text-small">(${(j.policy_default && j.policy_default.schedule_preset) || ""})</span></dd>
-				<dt>${_("Full backups kept (packages)")}</dt><dd>${keepBackups}</dd>
-				<dt>${_("Automatic updates")}</dt><dd>${j.auto_update_enabled ? _("On") : _("Off")}</dd>
-			</dl>`;
-		renderResticSummary(j);
-		renderUsersTable(j.policy_users || []);
-	}
-
-	function renderResticSummary(j) {
-		const el = document.getElementById("hbc-restic-summary");
-		if (!el) return;
 		const rc = j.restic_config || {};
 		const repo = rc.REPO || j.suggested_restic_repo || "—";
 		el.innerHTML = `
 			<dl>
+				<dt>${_("Backup system")}</dt><dd>${j.backup_system || "—"} ${rcloneInSystem ? badge(true, "rclone", "") : ""}</dd>
+				<dt>${_("Hestia backup host (rclone)")}</dt><dd>${hestiaHost}${hestiaPath ? " → " + hestiaPath : ""}</dd>
+				<dt>${_("Orchestrator cron")}</dt><dd>${badge(j.cron_configured, _("configured"), _("not set"))}<br><span class="u-text-small">${j.cron_line || ""}</span></dd>
+				<dt>${_("Default full schedule (cron)")}</dt><dd>${(j.policy_default && j.policy_default.schedule_cron) || "—"} <span class="u-text-small">(${(j.policy_default && j.policy_default.schedule_preset) || ""})</span></dd>
 				<dt>${_("BACKUP_INCREMENTAL (server)")}</dt><dd>${j.backup_incremental || _("—")}</dd>
 				<dt>${_("Restic REPO")}</dt><dd class="u-text-small">${repo}</dd>
 				<dt>${_("Incremental retention")}</dt><dd class="u-text-small">SNAPSHOTS=${rc.SNAPSHOTS || "—"} · daily=${rc.KEEP_DAILY || "—"} · weekly=${rc.KEEP_WEEKLY || "—"} · monthly=${rc.KEEP_MONTHLY || "—"} · yearly=${rc.KEEP_YEARLY || "—"}</dd>
 				<dt>${_("Restic cron")}</dt><dd>${badge(j.restic_cron_configured, _("configured"), _("not set"))}<br><span class="u-text-small">${j.restic_cron_line || ""}</span>${j.restic_cron_schedule ? `<br><span class="u-text-small">${_("Schedule")}: <code>${j.restic_cron_schedule}</code>${describeResticCronSchedule(j.restic_cron_schedule) ? " — " + describeResticCronSchedule(j.restic_cron_schedule) : ""}</span>` : ""}</dd>
 			</dl>`;
+	}
+
+	function renderResticSummary(j) {
+		const el = document.getElementById("hbc-restic-summary");
+		if (el) {
+			const incrOn = (j.backup_incremental || "").toLowerCase() === "yes";
+			el.innerHTML = `
+				<dl>
+					<dt>${_("Server incremental")}</dt><dd>${incrOn ? _("Enabled") : _("Disabled")}</dd>
+					<dt>${_("Live incremental run time")}</dt><dd>${describeResticCronSchedule(extractResticCronSchedule(j)) || _("not scheduled")}</dd>
+				</dl>`;
+		}
 		updateIncrementalScheduleNote(j);
 		fillIncrementalForm(j);
 	}

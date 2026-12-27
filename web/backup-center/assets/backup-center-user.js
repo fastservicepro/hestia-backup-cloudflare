@@ -159,10 +159,8 @@
 			_("Server incremental (restic) runs daily at a fixed server-wide time") +
 			": " +
 			human +
-			" (" +
-			schedule +
-			"). " +
-			_("This is separate from your full backup schedule below.")
+			". " +
+			_("This is separate from your full backup schedule.")
 		);
 	}
 
@@ -187,7 +185,7 @@
 			<dt>${_("Schedule")}</dt>
 			<dd class="hbc-sched-summary">
 				<div>${describeFullSchedule(eff)}</div>
-				<div class="u-text-small"><code>${eff.schedule_cron || "—"}</code> · ${src}</div>
+				<div class="u-text-small">${src}</div>
 			</dd>
 			<dt>${_("Full backups on this account")}</dt><dd>${count}</dd>
 			<dt>${_("Last automated full backup")}</dt><dd>${panel.last_full_at || _("never recorded")}</dd>

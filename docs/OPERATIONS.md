@@ -1,6 +1,6 @@
 # Operations — hestia-backup-center
 
-Module version: **0.3.18**. Paths below are the post-`install.sh` layout on a Hestia server.
+Module version: **0.3.21**. Paths below are the post-`install.sh` layout on a Hestia server.
 
 ---
 

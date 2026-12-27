@@ -23,17 +23,85 @@
 		data-remote-same-en="<?= htmlentities(_("Saving updates the existing remote with this name; a new stanza is created only when the name changes.")) ?>">
 
 		<ol class="hbc-steps">
-			<li class="is-active" data-step="1"><i class="fas fa-gauge"></i> <?= _("Status") ?></li>
-			<li data-step="2"><i class="fas fa-plug"></i> <?= _("Cloudflare R2") ?></li>
-			<li data-step="3"><i class="fas fa-clock"></i> <?= _("Schedule") ?></li>
-			<li data-step="4"><i class="fas fa-layer-group"></i> <?= _("Retention") ?></li>
-			<li data-step="5"><i class="fas fa-users"></i> <?= _("Users") ?></li>
-			<li data-step="6"><i class="fas fa-archive"></i> <?= _("User backups") ?></li>
+			<li class="is-active" data-step="users"><i class="fas fa-users"></i> <?= _("Users") ?></li>
+			<li data-step="backups"><i class="fas fa-archive"></i> <?= _("User backups") ?></li>
+			<li data-step="status"><i class="fas fa-gauge"></i> <?= _("Status") ?></li>
+			<li data-step="r2"><i class="fas fa-plug"></i> <?= _("Cloudflare R2") ?></li>
+			<li data-step="schedule"><i class="fas fa-clock"></i> <?= _("Schedule") ?></li>
+			<li data-step="retention"><i class="fas fa-layer-group"></i> <?= _("Retention") ?></li>
 		</ol>
 
-		<section class="hbc-panel is-active" data-panel="1">
+		<section class="hbc-panel is-active" data-panel="users">
+			<h1 class="u-mb10"><i class="fas fa-users icon-green"></i> <?= _("Per-user full backups") ?></h1>
+			<p class="u-mb10 u-text-small"><?= _("Per-user full schedule + BACKUPS_INCREMENTAL toggle. Incremental cron is server-wide (Status tab).") ?></p>
+			<div class="hbc-actions u-mb15">
+				<button type="button" class="button button-secondary" id="hbc-refresh-users">
+					<i class="fas fa-rotate"></i> <?= _("Refresh users") ?>
+				</button>
+				<button type="button" class="button" id="hbc-save-all-users" disabled>
+					<i class="fas fa-floppy-disk"></i> <?= _("Save all changed") ?>
+				</button>
+				<button type="button" class="button button-secondary" id="hbc-run-dry">
+					<i class="fas fa-eye"></i> <?= _("Dry-run orchestrator") ?>
+				</button>
+			</div>
+			<div class="hbc-users-wrap" id="hbc-users-table">…</div>
+			<pre class="hbc-log" id="hbc-users-log" hidden></pre>
+		</section>
+
+		<section class="hbc-panel" data-panel="backups">
+			<h1 class="u-mb10"><i class="fas fa-archive icon-orange"></i> <?= _("User backups") ?></h1>
+			<p class="u-mb10 u-text-small"><?= _("All panel users with their latest full tar and incremental restic snapshot. Open a user to list every backup. Restore is available only while logged in as that user, using stock Hestia restore.") ?></p>
+			<input type="hidden" id="hbc-restore-user" value="">
+			<div class="hbc-toolbar u-mb15">
+				<button type="button" class="button button-secondary" id="hbc-restore-refresh">
+					<i class="fas fa-rotate"></i> <?= _("Refresh users") ?>
+				</button>
+			</div>
+			<div id="hbc-restore-users-wrap" class="hbc-users-wrap u-mb15">
+				<p class="u-text-small">…</p>
+			</div>
+			<div id="hbc-restore-detail" class="hbc-restore-detail u-mb15" hidden>
+				<div class="hbc-toolbar u-mb10">
+					<button type="button" class="button button-secondary" id="hbc-restore-back">
+						<i class="fas fa-arrow-left"></i> <?= _("All users") ?>
+					</button>
+					<span class="u-text-large" id="hbc-restore-detail-title"></span>
+				</div>
+				<div id="hbc-restore-lists" class="hbc-restore-lists">
+					<h2 class="u-text-large u-mb10"><?= _("Full tar backups") ?></h2>
+					<div id="hbc-restore-full-table" class="hbc-users-wrap u-mb20">…</div>
+					<h2 class="u-text-large u-mb10"><?= _("Incremental restic snapshots") ?></h2>
+					<div id="hbc-restore-restic-table" class="hbc-users-wrap">…</div>
+				</div>
+			</div>
+			<pre class="hbc-log" id="hbc-restore-log" hidden></pre>
+		</section>
+
+		<section class="hbc-panel" data-panel="status">
 			<h1 class="u-mb10"><i class="fas fa-cloud icon-blue"></i> <?= _("Remote backup center") ?></h1>
-			<details class="hbc-setup-guide u-mb20" open>
+			<p class="u-mb20 u-text-small">
+				<?= _("Cloud storage, schedule, and incremental backups at a glance.") ?>
+			</p>
+			<div id="hbc-status-summary" class="hbc-summary" aria-live="polite">…</div>
+			<div class="hbc-actions">
+				<button type="button" class="button button-secondary" id="hbc-refresh-status">
+					<i class="fas fa-rotate"></i> <?= _("Refresh") ?>
+				</button>
+				<button type="button" class="button" id="hbc-test-btn">
+					<i class="fas fa-vial"></i> <?= _("Test R2 connection") ?>
+				</button>
+				<button type="button" class="button button-secondary" id="hbc-check-update-btn">
+					<i class="fas fa-cloud-arrow-down"></i> <?= tohtml(_("Check for updates")) ?>
+				</button>
+				<button type="button" class="button" id="hbc-install-update-btn">
+					<i class="fas fa-download"></i> <?= tohtml(_("Install update")) ?>
+				</button>
+			</div>
+			<div id="hbc-test-result" class="hbc-log hbc-log--error" hidden></div>
+			<div id="hbc-update-result" class="hbc-log" hidden></div>
+
+			<details class="hbc-setup-guide u-mb20">
 				<summary class="u-text-large"><i class="fas fa-book icon-orange"></i> <?= _("First-time setup (R2)") ?></summary>
 				<div class="hbc-note u-mt10">
 					<p><strong><?= _("Required on tab Cloudflare R2") ?>:</strong></p>
@@ -51,124 +119,118 @@
 					<p class="u-text-small u-mt10"><?= _("After R2: set schedule, retention, incremental on this page; per-user overrides on Users tab.") ?></p>
 				</div>
 			</details>
-			<p class="u-mb20 u-text-small">
-				<?= _("Full tar via orchestrator + incremental restic (stock CLIs). Two retention systems — see help below.") ?>
-			</p>
-			<div id="hbc-status-summary" class="hbc-summary" aria-live="polite">…</div>
-			<div class="hbc-restic-box u-mb20" id="hbc-restic-panel">
-				<h2 class="u-text-large u-mb10"><i class="fas fa-history icon-blue"></i> <?= _("Incremental (restic)") ?></h2>
-				<p class="u-text-small u-mb10 hbc-note">
-					<strong><?= tohtml(_("Full (tar)")) ?></strong> — <?= tohtml(_("archives in R2, downloaded as files from Backups.")) ?>
-					<strong><?= tohtml(_("Incremental (restic)")) ?></strong> — <?= tohtml(_("separate snapshots, not a .tar chain. Restore a snapshot from Backups → Incremental (v-restore-user-restic), or from the user Backup Center.")) ?>
-					<?= tohtml(_("Restic cleanup is forget --prune after each v-backup-user-restic, using the keep fields below (-1 disables a rule).")) ?>
-				</p>
-				<p class="u-text-small u-mb10 hbc-note">
-					<strong><?= tohtml(_("Keep full (Retention tab)")) ?></strong> = <?= tohtml(_("full tar copies only (BACKUPS= in packages, rclone).")) ?>
-					<strong><?= tohtml(_("Keep incremental")) ?></strong> = <?= tohtml(_("SNAPSHOTS / KEEP_DAILY… in restic.conf (below). This is separate from the full-tar count.")) ?>
-				</p>
-				<p class="u-text-small"><?= tohtml(_("Incremental (restic) backups normally run once per day on a single server-wide schedule for all users with incremental enabled. The exact day and time come from the live restic cron on this server (shown below), not from the Schedule tab — that tab only controls full .tar backups.")) ?></p>
-				<p class="u-text-small u-mb10 hbc-incremental-schedule-note" id="hbc-incremental-schedule-note" data-hbc-schedule-hook="incremental" aria-live="polite">…</p>
-				<div id="hbc-restic-summary" class="hbc-summary u-mb10">…</div>
-				<form id="hbc-incremental-form" class="form u-mb10">
-					<div class="form-group">
-						<label class="form-label" for="hbc-incr-enabled"><?= _("Server incremental (BACKUP_INCREMENTAL)") ?></label>
-						<select class="form-control" id="hbc-incr-enabled" name="enable">
-							<option value="yes"><?= _("Enabled") ?></option>
-							<option value="no"><?= _("Disabled") ?></option>
-						</select>
-					</div>
-					<div id="hbc-incr-fields">
+
+			<details class="hbc-setup-guide u-mb20" id="hbc-restic-panel">
+				<summary class="u-text-large"><i class="fas fa-history icon-blue"></i> <?= _("Incremental (restic)") ?></summary>
+				<div class="u-mt10">
+					<p class="u-text-small u-mb10 hbc-note">
+						<strong><?= tohtml(_("Full (tar)")) ?></strong> — <?= tohtml(_("archives in R2, downloaded as files from Backups.")) ?>
+						<strong><?= tohtml(_("Incremental (restic)")) ?></strong> — <?= tohtml(_("separate snapshots, not a .tar chain. Restore a snapshot from Backups → Incremental (v-restore-user-restic), or from the user Backup Center.")) ?>
+						<?= tohtml(_("Restic cleanup is forget --prune after each v-backup-user-restic, using the keep fields below (-1 disables a rule).")) ?>
+					</p>
+					<p class="u-text-small u-mb10 hbc-note">
+						<strong><?= tohtml(_("Keep full (Retention tab)")) ?></strong> = <?= tohtml(_("full tar copies only (BACKUPS= in packages, rclone).")) ?>
+						<strong><?= tohtml(_("Keep incremental")) ?></strong> = <?= tohtml(_("SNAPSHOTS / KEEP_DAILY… in restic.conf (below). This is separate from the full-tar count.")) ?>
+					</p>
+					<p class="u-text-small"><?= tohtml(_("Incremental (restic) backups normally run once per day on a single server-wide schedule for all users with incremental enabled. The exact day and time come from the live restic cron on this server (shown below), not from the Schedule tab — that tab only controls full .tar backups.")) ?></p>
+					<p class="u-text-small u-mb10 hbc-incremental-schedule-note" id="hbc-incremental-schedule-note" data-hbc-schedule-hook="incremental" aria-live="polite">…</p>
+					<div id="hbc-restic-summary" class="hbc-summary u-mb10">…</div>
+					<form id="hbc-incremental-form" class="form u-mb10">
 						<div class="form-group">
-							<label class="form-label" for="hbc-restic-repo"><?= _("Repository (Hestia v_repo)") ?></label>
-							<input class="form-control" type="text" id="hbc-restic-repo" name="repo" placeholder="rclone:remote:bucket/prefix/restic">
-							<p class="u-text-small"><?= _("For R2 after module setup use suggested path or same bucket with a /restic suffix. Per-user repos: REPO/username.") ?></p>
-							<label class="u-text-small"><input type="checkbox" id="hbc-use-suggested-repo" name="use_suggested_repo"> <?= _("Use suggested repo from R2 state") ?></label>
+							<label class="form-label" for="hbc-incr-enabled"><?= _("Server incremental (BACKUP_INCREMENTAL)") ?></label>
+							<select class="form-control" id="hbc-incr-enabled" name="enable">
+								<option value="yes"><?= _("Enabled") ?></option>
+								<option value="no"><?= _("Disabled") ?></option>
+							</select>
 						</div>
-						<div class="form-group u-mb10">
-							<label class="form-label" for="hbc-snapshots"><?= _("Snapshots (keep-last)") ?></label>
-							<input class="form-control" type="text" id="hbc-snapshots" name="snapshots" value="7">
+						<div id="hbc-incr-fields">
+							<div class="form-group">
+								<label class="form-label" for="hbc-restic-repo"><?= _("Repository (Hestia v_repo)") ?></label>
+								<input class="form-control" type="text" id="hbc-restic-repo" name="repo" placeholder="rclone:remote:bucket/prefix/restic">
+								<p class="u-text-small"><?= _("For R2 after module setup use suggested path or same bucket with a /restic suffix. Per-user repos: REPO/username.") ?></p>
+								<label class="u-text-small"><input type="checkbox" id="hbc-use-suggested-repo" name="use_suggested_repo"> <?= _("Use suggested repo from R2 state") ?></label>
+							</div>
+							<div class="form-group u-mb10">
+								<label class="form-label" for="hbc-snapshots"><?= _("Snapshots (keep-last)") ?></label>
+								<input class="form-control" type="text" id="hbc-snapshots" name="snapshots" value="7">
+							</div>
+							<div class="hbc-grid-2">
+								<div class="form-group">
+									<label class="form-label" for="hbc-keep-daily"><?= _("Keep daily") ?></label>
+									<input class="form-control" type="text" id="hbc-keep-daily" name="keep_daily" value="7">
+								</div>
+								<div class="form-group">
+									<label class="form-label" for="hbc-keep-weekly"><?= _("Keep weekly") ?></label>
+									<input class="form-control" type="text" id="hbc-keep-weekly" name="keep_weekly" value="4">
+								</div>
+								<div class="form-group">
+									<label class="form-label" for="hbc-keep-monthly"><?= _("Keep monthly") ?></label>
+									<input class="form-control" type="text" id="hbc-keep-monthly" name="keep_monthly" value="6">
+								</div>
+								<div class="form-group">
+									<label class="form-label" for="hbc-keep-yearly"><?= _("Keep yearly") ?></label>
+									<input class="form-control" type="text" id="hbc-keep-yearly" name="keep_yearly" value="1">
+								</div>
+							</div>
+							<p class="u-text-small u-mb10"><?= _("-1 disables a keep rule (same as Server → Configure → Incremental).") ?></p>
 						</div>
-						<div class="hbc-grid-2">
-							<div class="form-group">
-								<label class="form-label" for="hbc-keep-daily"><?= _("Keep daily") ?></label>
-								<input class="form-control" type="text" id="hbc-keep-daily" name="keep_daily" value="7">
-							</div>
-							<div class="form-group">
-								<label class="form-label" for="hbc-keep-weekly"><?= _("Keep weekly") ?></label>
-								<input class="form-control" type="text" id="hbc-keep-weekly" name="keep_weekly" value="4">
-							</div>
-							<div class="form-group">
-								<label class="form-label" for="hbc-keep-monthly"><?= _("Keep monthly") ?></label>
-								<input class="form-control" type="text" id="hbc-keep-monthly" name="keep_monthly" value="6">
-							</div>
-							<div class="form-group">
-								<label class="form-label" for="hbc-keep-yearly"><?= _("Keep yearly") ?></label>
-								<input class="form-control" type="text" id="hbc-keep-yearly" name="keep_yearly" value="1">
-							</div>
+						<label class="u-text-small u-mb10"><input type="checkbox" id="hbc-ensure-cron-on-save" checked> <?= _("Ensure daily v-backup-users-restic cron after save") ?></label>
+						<div class="hbc-actions">
+							<button type="submit" class="button" id="hbc-save-incremental">
+								<i class="fas fa-save"></i> <?= _("Save incremental settings") ?>
+							</button>
+							<button type="button" class="button button-secondary" id="hbc-ensure-restic">
+								<i class="fas fa-calendar-plus"></i> <?= _("Ensure restic cron only") ?>
+							</button>
 						</div>
-						<p class="u-text-small u-mb10"><?= _("-1 disables a keep rule (same as Server → Configure → Incremental).") ?></p>
-					</div>
-					<label class="u-text-small u-mb10"><input type="checkbox" id="hbc-ensure-cron-on-save" checked> <?= _("Ensure daily v-backup-users-restic cron after save") ?></label>
-					<div class="hbc-actions">
-						<button type="submit" class="button" id="hbc-save-incremental">
-							<i class="fas fa-save"></i> <?= _("Save incremental settings") ?>
+					</form>
+					<pre class="hbc-log" id="hbc-restic-log" hidden></pre>
+				</div>
+			</details>
+
+			<details class="hbc-update-box u-mb20" id="hbc-auto-update-panel">
+				<summary class="u-text-large"><i class="fas fa-rotate icon-blue"></i> <?= tohtml(_("Module updates")) ?></summary>
+				<div class="u-mt10">
+					<p class="u-text-small u-mb10"><?= tohtml(_("Check for updates compares this install with the latest public GitHub release or v* tag. Install update downloads that version. Saved R2 settings, retention, and schedules are not rewritten.")) ?></p>
+					<form id="hbc-auto-update-form" class="form u-mb10">
+						<div class="form-group">
+							<label class="form-label" for="hbc-auto-update"><?= tohtml(_("Automatic updates")) ?></label>
+							<select class="form-control" id="hbc-auto-update" name="enabled">
+								<option value="no"><?= tohtml(_("Off (manual check and install only)")) ?></option>
+								<option value="yes"><?= tohtml(_("On (install a newer GitHub release when found)")) ?></option>
+							</select>
+							<p class="u-text-small"><?= tohtml(_("Default is Off. When On, a daily cron checks GitHub and installs a newer tag if one exists. When Off, only Check for updates and Install update are used.")) ?></p>
+						</div>
+						<button type="submit" class="button button-secondary" id="hbc-save-auto-update">
+							<i class="fas fa-save"></i> <?= tohtml(_("Save automatic update setting")) ?>
 						</button>
-						<button type="button" class="button button-secondary" id="hbc-ensure-restic">
-							<i class="fas fa-calendar-plus"></i> <?= _("Ensure restic cron only") ?>
-						</button>
+					</form>
+					<pre class="hbc-log" id="hbc-auto-update-log" hidden></pre>
+				</div>
+			</details>
+
+			<details class="hbc-setup-guide u-mb20" id="hbc-technical-details">
+				<summary class="u-text-large"><i class="fas fa-code icon-blue"></i> <?= _("Technical details") ?></summary>
+				<div class="u-mt10">
+					<div id="hbc-status-technical" class="hbc-summary">…</div>
+					<div class="hbc-remotes-list" id="hbc-remotes-panel" hidden>
+						<strong><?= _("Module rclone remotes") ?></strong>
+						<p class="u-text-small u-mb10"><?= _("Only remotes registered by this module can be deleted here.") ?></p>
+						<ul id="hbc-remotes-list"></ul>
 					</div>
-				</form>
-				<pre class="hbc-log" id="hbc-restic-log" hidden></pre>
-			</div>
-			<div class="hbc-actions">
-				<button type="button" class="button button-secondary" id="hbc-refresh-status">
-					<i class="fas fa-rotate"></i> <?= _("Refresh") ?>
-				</button>
-				<button type="button" class="button" id="hbc-test-btn">
-					<i class="fas fa-vial"></i> <?= _("Test R2 connection") ?>
-				</button>
-				<button type="button" class="button button-secondary" id="hbc-check-update-btn">
-					<i class="fas fa-cloud-arrow-down"></i> <?= tohtml(_("Check for updates")) ?>
-				</button>
-				<button type="button" class="button" id="hbc-install-update-btn">
-					<i class="fas fa-download"></i> <?= tohtml(_("Install update")) ?>
-				</button>
-			</div>
-			<div id="hbc-test-result" class="hbc-log hbc-log--error" hidden></div>
-			<div id="hbc-update-result" class="hbc-log" hidden></div>
-			<div class="hbc-update-box u-mb20" id="hbc-auto-update-panel">
-				<h2 class="u-text-large u-mb10"><i class="fas fa-rotate icon-blue"></i> <?= tohtml(_("Module updates")) ?></h2>
-				<p class="u-text-small u-mb10"><?= tohtml(_("Check for updates compares this install with the latest public GitHub release or v* tag. Install update downloads that version. Saved R2 settings, retention, and schedules are not rewritten.")) ?></p>
-				<form id="hbc-auto-update-form" class="form u-mb10">
-					<div class="form-group">
-						<label class="form-label" for="hbc-auto-update"><?= tohtml(_("Automatic updates")) ?></label>
-						<select class="form-control" id="hbc-auto-update" name="enabled">
-							<option value="no"><?= tohtml(_("Off (manual check and install only)")) ?></option>
-							<option value="yes"><?= tohtml(_("On (install a newer GitHub release when found)")) ?></option>
-						</select>
-						<p class="u-text-small"><?= tohtml(_("Default is Off. When On, a daily cron checks GitHub and installs a newer tag if one exists. When Off, only Check for updates and Install update are used.")) ?></p>
-					</div>
-					<button type="submit" class="button button-secondary" id="hbc-save-auto-update">
-						<i class="fas fa-save"></i> <?= tohtml(_("Save automatic update setting")) ?>
+					<button type="button" class="hbc-details-toggle" id="hbc-toggle-json" aria-expanded="false">
+						<?= _("Show raw JSON") ?>
 					</button>
-				</form>
-				<pre class="hbc-log" id="hbc-auto-update-log" hidden></pre>
-			</div>
-			<div class="hbc-remotes-list" id="hbc-remotes-panel" hidden>
-				<strong><?= _("Module rclone remotes") ?></strong>
-				<p class="u-text-small u-mb10"><?= _("Only remotes registered by this module can be deleted here.") ?></p>
-				<ul id="hbc-remotes-list"></ul>
-			</div>
-			<button type="button" class="hbc-details-toggle" id="hbc-toggle-json" aria-expanded="false">
-				<?= _("Show raw JSON") ?>
-			</button>
-			<pre class="hbc-json" id="hbc-status-json" hidden>…</pre>
+					<pre class="hbc-json" id="hbc-status-json" hidden>…</pre>
+				</div>
+			</details>
+
 			<p class="u-mt20">
-				<button type="button" class="button" data-hbc-next="2"><?= _("Configure R2") ?> <i class="fas fa-arrow-right"></i></button>
+				<button type="button" class="button" data-hbc-next="r2"><?= _("Configure R2") ?> <i class="fas fa-arrow-right"></i></button>
 			</p>
 		</section>
 
-		<section class="hbc-panel" data-panel="2">
+		<section class="hbc-panel" data-panel="r2">
 			<h1 class="u-mb10"><i class="fas fa-plug icon-orange"></i> <?= tohtml(_("Connect Cloudflare R2")) ?></h1>
 			<p class="u-text-small"><?= tohtml(_("Secrets are passed once to a root CLI via a mode-0600 temp file; they are not shown again in the panel after save.")) ?></p>
 			<p class="hbc-note"><?= tohtml(_("Saving updates the existing remote with this name; a new rclone stanza is created only when the name changes.")) ?></p>
@@ -244,7 +306,7 @@
 			<pre class="hbc-log" id="hbc-r2-log" hidden></pre>
 		</section>
 
-		<section class="hbc-panel" data-panel="3">
+		<section class="hbc-panel" data-panel="schedule">
 			<h1 class="u-mb10"><i class="fas fa-clock icon-blue"></i> <?= _("Backup schedule") ?></h1>
 			<p class="u-mb10 u-text-small"><?= _("Server default full schedule: stored in policy-default.json. Cron runs v-backup-center-run hourly (marked hestia-backup-center) — not v-backup-users.") ?></p>
 			<p class="u-mb10 u-text-small hbc-note"><?= _("Per-user overrides: Users tab. Users with custom full schedules still need BACKUPS&gt;0 in user.conf. Restic-only users may set BACKUPS=0 to skip full tar.") ?></p>
@@ -282,7 +344,7 @@
 			<pre class="hbc-log" id="hbc-schedule-log" hidden></pre>
 		</section>
 
-		<section class="hbc-panel" data-panel="4">
+		<section class="hbc-panel" data-panel="retention">
 			<h1 class="u-mb10"><i class="fas fa-layer-group icon-purple"></i> <?= _("Retention (BACKUPS=)") ?></h1>
 			<p class="u-mb10 u-text-small"><?= _("Sets how many full backups Hestia keeps per user (BACKUPS= in every hosting package). This is a count, not days.") ?></p>
 			<p class="u-mb10 u-text-small hbc-note"><?= tohtml(_("This count applies only to full tar archives in R2. Older full archives are removed by stock v-backup-user when the limit is exceeded. Restic snapshots are configured on Status → Incremental (SNAPSHOTS, KEEP_DAILY…).")) ?></p>
@@ -294,53 +356,6 @@
 				<button type="submit" class="button"><i class="fas fa-check"></i> <?= _("Apply retention") ?></button>
 			</form>
 			<pre class="hbc-log" id="hbc-retention-log" hidden></pre>
-		</section>
-
-		<section class="hbc-panel" data-panel="5">
-			<h1 class="u-mb10"><i class="fas fa-users icon-green"></i> <?= _("Per-user full backups") ?></h1>
-			<p class="u-mb10 u-text-small"><?= _("Per-user full schedule + BACKUPS_INCREMENTAL toggle. Incremental cron is server-wide (Status tab).") ?></p>
-			<div class="hbc-actions u-mb15">
-				<button type="button" class="button button-secondary" id="hbc-refresh-users">
-					<i class="fas fa-rotate"></i> <?= _("Refresh users") ?>
-				</button>
-				<button type="button" class="button" id="hbc-save-all-users" disabled>
-					<i class="fas fa-floppy-disk"></i> <?= _("Save all changed") ?>
-				</button>
-				<button type="button" class="button button-secondary" id="hbc-run-dry">
-					<i class="fas fa-eye"></i> <?= _("Dry-run orchestrator") ?>
-				</button>
-			</div>
-			<div class="hbc-users-wrap" id="hbc-users-table">…</div>
-			<pre class="hbc-log" id="hbc-users-log" hidden></pre>
-		</section>
-
-		<section class="hbc-panel" data-panel="6">
-			<h1 class="u-mb10"><i class="fas fa-archive icon-orange"></i> <?= _("User backups") ?></h1>
-			<p class="u-mb10 u-text-small"><?= _("All panel users with their latest full tar and incremental restic snapshot. Open a user to list every backup. Restore is available only while logged in as that user, using stock Hestia restore.") ?></p>
-			<input type="hidden" id="hbc-restore-user" value="">
-			<div class="hbc-toolbar u-mb15">
-				<button type="button" class="button button-secondary" id="hbc-restore-refresh">
-					<i class="fas fa-rotate"></i> <?= _("Refresh users") ?>
-				</button>
-			</div>
-			<div id="hbc-restore-users-wrap" class="hbc-users-wrap u-mb15">
-				<p class="u-text-small">…</p>
-			</div>
-			<div id="hbc-restore-detail" class="hbc-restore-detail u-mb15" hidden>
-				<div class="hbc-toolbar u-mb10">
-					<button type="button" class="button button-secondary" id="hbc-restore-back">
-						<i class="fas fa-arrow-left"></i> <?= _("All users") ?>
-					</button>
-					<span class="u-text-large" id="hbc-restore-detail-title"></span>
-				</div>
-				<div id="hbc-restore-lists" class="hbc-restore-lists">
-					<h2 class="u-text-large u-mb10"><?= _("Full tar backups") ?></h2>
-					<div id="hbc-restore-full-table" class="hbc-users-wrap u-mb20">…</div>
-					<h2 class="u-text-large u-mb10"><?= _("Incremental restic snapshots") ?></h2>
-					<div id="hbc-restore-restic-table" class="hbc-users-wrap">…</div>
-				</div>
-			</div>
-			<pre class="hbc-log" id="hbc-restore-log" hidden></pre>
 		</section>
 	</div>
 </div>

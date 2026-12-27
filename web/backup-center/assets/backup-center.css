@@ -176,7 +176,8 @@
 	background: var(--color-background-raised, #1e1e22);
 }
 
-.hbc-setup-guide summary {
+.hbc-setup-guide summary,
+.hbc-update-box summary {
 	cursor: pointer;
 	font-weight: 600;
 }

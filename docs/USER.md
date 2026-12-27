@@ -1,6 +1,6 @@
 # User guide — hestia-backup-center
 
-Module version: **0.3.18**.
+Module version: **0.3.21**.
 
 ## How to open
 
@@ -16,7 +16,7 @@ The page title is **Backup center** plus the module version.
 
 ## What you see
 
-The page shows the calendar full-backup schedule (server default or your override), the full-backup count from Hestia **Backups**, the archive list, and a **Restore status** line for **this** account.
+The page shows **Your backups** first (full tar archives and restic snapshots), then **Backup settings** (calendar full-backup schedule, keep count, incremental toggle). A **Restore status** line for **this** account appears when a restore is queued or finished. The server-wide incremental run time is under **Server incremental schedule**, collapsed at the bottom.
 
 The summary is built from:
 

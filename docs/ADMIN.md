@@ -1,10 +1,10 @@
 # Administrator guide — hestia-backup-center
 
-Module version for this document: **0.3.18**.
+Module version for this document: **0.3.21**.
 
 Access: Hestia **admin** account, not **look** mode. URL: **`/backup-center/`**. From the backup list: **Backups** → **Backup center**.
 
-The wizard tabs are **Status**, **Cloudflare R2**, **Schedule**, **Retention**, **Users**, and **User backups**. **User backups** lists archives only. Restore from the admin Backup Center is disabled. Restore runs while logged in as that user, through the stock Hestia restore queue.
+The wizard tabs are **Users**, **User backups**, **Status**, **Cloudflare R2**, **Schedule**, and **Retention**. The first page is **Users** (per-user backup settings). **User backups** lists archives only. Restore from the admin Backup Center is disabled. Restore runs while logged in as that user, through the stock Hestia restore queue.
 
 The panel UI is English only.
 
@@ -62,6 +62,19 @@ There is no Restore button on this admin tab.
 
 ---
 
+## Status tab
+
+**Status** opens with a short summary: version, cloud storage, rclone, default full schedule, full backups kept, incremental on/off, and automatic updates. **Refresh**, **Test R2 connection**, **Check for updates**, and **Install update** stay on this page.
+
+These blocks stay collapsed until opened:
+
+- **First-time setup (R2)**
+- **Incremental (restic)** — server-wide restic settings
+- **Module updates** — automatic update setting
+- **Technical details** — backup host, cron lines, restic repository, keep rules, module remotes, and raw JSON
+
+---
+
 ## Updates
 
 On **Status**:
@@ -87,6 +100,8 @@ A server on 0.3.16 or 0.3.17 needs one SSH install of the current tag with the G
 ---
 
 ## Users tab and orchestrator
+
+**Users** is the first admin tab.
 
 - Table: user, **BACKUPS**, **Incremental**, server-default flag, schedule, keep, **Last full**.
 - **Save** → `v-backup-center-policy-set`.

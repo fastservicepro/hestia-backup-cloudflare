@@ -1,12 +1,12 @@
 # hestia-backup-cloudflare
 
-**Version 0.3.18** (see [`VERSION`](VERSION))
+**Version 0.3.21** (see [`VERSION`](VERSION))
 
 Third-party add-on for [Hestia Control Panel](https://hestiacp.com/). It helps you point Hestia at **Cloudflare R2** (via **rclone**), run **scheduled full user backups** (stock `v-backup-user` tar uploads), manage **incremental restic** settings (stock Hestia CLIs), and restore a user account through Hestia’s own restore queue.
 
 ## What it does
 
-- **Wizard UI** — admin `/backup-center/`, end users `/backup-center/my/` (schedule overrides, incremental toggle, backup list, and restore). The panel is English only.
+- **Wizard UI** — admin `/backup-center/` opens on **Users**, then **User backups**, **Status**, **Cloudflare R2**, **Schedule**, and **Retention**. End users `/backup-center/my/` see the backup list first, then backup settings. The panel is English only.
 - **R2 / rclone** — writes an rclone stanza, registers `v-add-backup-host`, sets `BACKUP_SYSTEM=rclone`; secrets are not stored in the panel.
 - **Full backups** — hourly `v-backup-center-run` cron (marker `hestia-backup-center`) runs per-user full backups when their policy says they are due (not bulk `v-backup-users`).
 - **Policies** — server default plus per-user JSON under `/usr/local/hestia/data/hestia-backup-center/`. Schedule screens show the calendar fields (daily / weekly / every N days) from the saved policy or the server default. Opening the UI does not rewrite stored policies.
@@ -40,10 +40,10 @@ bash /path/to/hestia-backup-cloudflare/install.sh
 Optional one-liner (`install-remote.sh` clones the **latest GitHub Release**, or the newest `v*` tag when no Release exists; it never installs floating `main`):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.18/install-remote.sh | bash
+curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.21/install-remote.sh | bash
 ```
 
-Pin a specific release: `HESTIA_BACKUP_CENTER_REF=v0.3.18 bash install-remote.sh` or `--ref TAG`.
+Pin a specific release: `HESTIA_BACKUP_CENTER_REF=v0.3.21 bash install-remote.sh` or `--ref TAG`.
 
 To upgrade an existing install from the panel, use **Status → Check for updates** and **Install update**, or run as root:
 
@@ -56,7 +56,7 @@ That upgrade replaces module files only. It does not rewrite saved R2 settings, 
 A server on 0.3.16 or 0.3.17 needs one SSH install of this tag. Those builds cannot finish **Install update**: 0.3.16 requires an executable `install-remote.sh` that Git does not set, and 0.3.17 reuses a shallow clone pinned to an older tag. Run the GitHub installer, not the local copy:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.18/install-remote.sh | bash
+curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.21/install-remote.sh | bash
 ```
 
 After that, panel **Install update** can fetch later tags.
