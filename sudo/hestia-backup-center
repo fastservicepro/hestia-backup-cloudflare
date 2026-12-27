@@ -1,7 +1,7 @@
 # hestia-backup-center — panel (hestiaweb) may run only CLI invocations used by api.php / user-api.php + orchestrator cron
 Defaults:hestiaweb !requiretty
 
-hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-status
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-status ""
 
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-configure-rclone --repair-host
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-configure-rclone --json-file *
@@ -14,13 +14,13 @@ hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-schedul
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-schedule --cron *
 
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-retention *
-hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-test
-hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-list-prefixes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-test ""
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-list-prefixes ""
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-list-prefixes --json-file *
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-remove-remote *
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-prefix *
 
-hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-run
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-run ""
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-run --dry-run
 
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-get --all-effective
