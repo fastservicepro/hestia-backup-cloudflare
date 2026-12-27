@@ -63,16 +63,16 @@ if $up_ok; then
 	fi
 fi
 
-err_msg=""
+err_ru=""
 if [[ "$rc" -ne 0 ]]; then
 	combined=$(python3 -c 'import json,sys; s=json.loads(sys.argv[1]); print(" ".join((x.get("detail") or "") for x in s))' "$steps_json" 2>/dev/null || true)
 	lsf_ok=$(python3 -c 'import json,sys; s=json.loads(sys.argv[1]); print("true" if any(x.get("step")=="lsf" and x.get("ok") for x in s) else "false")' "$steps_json" 2>/dev/null || echo false)
 	up_fail=$(python3 -c 'import json,sys; s=json.loads(sys.argv[1]); print("true" if any(x.get("step")=="upload" and not x.get("ok") for x in s) else "false")' "$steps_json" 2>/dev/null || echo false)
 	if grep -qiE '403|AccessDenied|access denied|InvalidAccessKeyId' <<<"$combined"; then
 		if [[ "$lsf_ok" == "true" && "$up_fail" == "true" ]]; then
-			err_msg="R2 upload denied (403) but list succeeded — often an rclone ACL stanza (acl=private). Re-save R2 in the panel or run v-backup-center-configure-rclone --repair-host. Also verify the Cloudflare R2 API token has Object Read & Write on this bucket."
+			err_ru="Запись в R2 отклонена (403), при этом список прошёл — часто это ACL в rclone (acl=private). Обновите модуль до 0.1.4+, нажмите «Восстановить host» или пересохраните R2 в мастере. Если не поможет: Cloudflare → R2 API Tokens → Object Read & Write для bucket."
 		else
-			err_msg="R2 access denied (403). Check the Cloudflare token (ListObjects, PutObject, DeleteObject), endpoint https://<account_id>.r2.cloudflarestorage.com, and that keys are current."
+			err_ru="Доступ к R2 отклонён (403). Проверьте токен Cloudflare: ListObjects, PutObject, DeleteObject для bucket; endpoint вида https://<account_id>.r2.cloudflarestorage.com и актуальные ключи."
 		fi
 	fi
 fi
@@ -80,7 +80,7 @@ fi
 if [[ "$rc" -eq 0 ]]; then
 	printf '{"ok":true,"target":"%s","steps":%s}\n' "$(json_escape "$target")" "$steps_json"
 else
-	printf '{"ok":false,"target":"%s","steps":%s,"error":"%s","code":4}\n' \
-		"$(json_escape "$target")" "$steps_json" "$(json_escape "$err_msg")"
+	printf '{"ok":false,"target":"%s","steps":%s,"error_ru":"%s","code":4}\n' \
+		"$(json_escape "$target")" "$steps_json" "$(json_escape "$err_ru")"
 	exit 4
 fi

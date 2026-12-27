@@ -35,6 +35,10 @@ cron_configured="false"
 restic_line=$(find_restic_cron_line)
 restic_cron_configured="false"
 [[ -n "$restic_line" ]] && restic_cron_configured="true"
+restic_schedule=""
+if [[ "$restic_cron_configured" == "true" ]]; then
+	restic_schedule=$(_restic_cron_schedule_from_crontab 2>/dev/null || true)
+fi
 backup_incremental=$(hestia_conf_value BACKUP_INCREMENTAL)
 restic_config=$(read_restic_conf_json)
 suggested_restic_repo=$(suggest_restic_repo_from_module)
@@ -63,6 +67,7 @@ printf ',"rclone_installed":%s' "$rclone_ok"
 printf ',"cron_configured":%s' "$cron_configured"
 printf ',"cron_line":"%s"' "$(json_escape "${cron_line:-}")"
 printf ',"restic_cron_configured":%s' "$restic_cron_configured"
+printf ',"restic_cron_schedule":"%s"' "$(json_escape "${restic_schedule:-}")"
 printf ',"restic_cron_line":"%s"' "$(json_escape "${restic_line:-}")"
 printf ',"backup_incremental":"%s"' "$(json_escape "${backup_incremental:-}")"
 printf ',"restic_config":%s' "${restic_config:-null}"

@@ -6,7 +6,7 @@ dist/
 .DS_Store
 Thumbs.db
 
-# Cursor / agents / IDE (must not ship on public GitHub)
+# Agents / IDE metadata (must not ship on public GitHub)
 .cursor/
 *.plan.md
 .agent/

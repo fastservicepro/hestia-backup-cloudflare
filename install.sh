@@ -87,6 +87,11 @@ CMDS=(
 	v-backup-center-set-user-incremental
 	v-backup-center-test-due-logic
 	v-backup-center-check-update
+	v-backup-center-install-update
+	v-backup-center-list-user-backups
+	v-backup-center-list-restore-users
+	v-backup-center-restore-user
+	v-backup-center-restore-status
 )
 for cmd in "${CMDS[@]}"; do
 	ln -sfn "$DEST/bin/$cmd" "/usr/local/hestia/bin/$cmd"

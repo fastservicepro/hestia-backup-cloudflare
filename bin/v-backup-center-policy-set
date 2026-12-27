@@ -76,8 +76,6 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
-[[ -n "$target" ]] || die_json 2 "specify --default or --user"
-
 if [[ -n "$json_file" ]]; then
 	[[ -f "$json_file" ]] || die_json 2 "json file not found"
 	eval "$(
@@ -103,6 +101,8 @@ for k, v in fields.items():
 PY
 	)"
 fi
+
+[[ -n "$target" ]] || die_json 2 "specify --default or --user"
 
 ensure_policy_layout
 
@@ -166,6 +166,10 @@ fi
 
 if [[ "$use_default" == "yes" ]]; then
 	remove_user_policy_file "$user"
+	if [[ -n "$keep" ]]; then
+		hestia_change_user_config_value "$user" BACKUPS "$keep" || \
+			log_msg WARN "could not set BACKUPS=$keep for $user"
+	fi
 	incr_result=""
 	if [[ -n "$incremental" ]]; then
 		case "$incremental" in

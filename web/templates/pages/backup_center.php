@@ -43,6 +43,7 @@ if (!function_exists('hbc_bi')) {
 			<li data-step="3"><i class="fas fa-clock"></i> <?= _("Schedule") ?></li>
 			<li data-step="4"><i class="fas fa-layer-group"></i> <?= _("Retention") ?></li>
 			<li data-step="5"><i class="fas fa-users"></i> <?= _("Users") ?></li>
+			<li data-step="6"><i class="fas fa-archive"></i> <?= _("User backups") ?></li>
 		</ol>
 
 		<section class="hbc-panel is-active" data-panel="1">
@@ -58,7 +59,7 @@ if (!function_exists('hbc_bi')) {
 						<li><?= _("Secret access key") ?> — <code>••••••••</code> (<?= _("shown once when you save") ?>)</li>
 						<li><?= _("rclone remote name") ?> — <code>r2hestia</code> (<?= _("letters, digits, _ -") ?>)</li>
 					</ul>
-					<p class="u-text-small u-mt10"><strong><?= _("Optional") ?>:</strong> <?= _("Prefix (folder in bucket), e.g.") ?> <code>s21</code> — <?= _("empty = bucket root") ?>.</p>
+					<p class="u-text-small u-mt10"><strong><?= _("Optional") ?>:</strong> <?= _("Prefix (folder in bucket), e.g.") ?> <code>backups</code> — <?= _("empty = bucket root") ?>.</p>
 					<p class="u-text-small u-mt10"><strong><?= _("This module does not ask for") ?>:</strong>
 						<?= _("Cloudflare dashboard password; separate Account ID field (only inside endpoint URL); manual rclone.conf edits; restic repo password (Hestia creates per-user restic.conf).") ?>
 					</p>
@@ -80,6 +81,11 @@ if (!function_exists('hbc_bi')) {
 					<strong>Keep full (вкладка Retention)</strong> = только полные tar (BACKUPS= в пакетах, rclone).
 					<strong>Keep incremental</strong> = SNAPSHOTS / KEEP_DAILY… в restic.conf (ниже), не путать с «2 full».
 				</p>
+				<?= hbc_hint(
+					"Incremental (restic) backups normally run once per day on a single server-wide schedule for all users with incremental enabled. The exact day and time come from the live restic cron on this server (shown below), not from the Schedule tab — that tab only controls full .tar backups.",
+					"Инкрементальные (restic) бэкапы обычно запускаются раз в сутки по одному общему расписанию на сервере для всех пользователей с включённым incremental. Точные день и время берутся из актуального restic cron (ниже), а не с вкладки Schedule — там только полные .tar бэкапы."
+				) ?>
+				<p class="u-text-small u-mb10 hbc-incremental-schedule-note" id="hbc-incremental-schedule-note" data-hbc-schedule-hook="incremental" aria-live="polite">…</p>
 				<div id="hbc-restic-summary" class="hbc-summary u-mb10">…</div>
 				<form id="hbc-incremental-form" class="form u-mb10">
 					<div class="form-group">
@@ -142,6 +148,9 @@ if (!function_exists('hbc_bi')) {
 				<button type="button" class="button button-secondary" id="hbc-check-update-btn">
 					<i class="fas fa-cloud-arrow-down"></i> <?= hbc_bi("Check for updates", "Проверить обновления") ?>
 				</button>
+				<button type="button" class="button button-secondary" id="hbc-install-update-btn" hidden>
+					<i class="fas fa-download"></i> <?= hbc_bi("Install update", "Установить обновление") ?>
+				</button>
 			</div>
 			<div id="hbc-test-result" class="hbc-log hbc-log--error" hidden></div>
 			<div id="hbc-update-result" class="hbc-log" hidden></div>
@@ -189,7 +198,7 @@ if (!function_exists('hbc_bi')) {
 						<li><?= hbc_bi("S3 endpoint", "S3 endpoint") ?> — <code>https://&lt;account-id&gt;.r2.cloudflarestorage.com</code></li>
 						<li><?= hbc_bi("Bucket name", "Имя bucket") ?></li>
 						<li><?= hbc_bi("Access key ID + secret access key (R2 token)", "Access key ID + secret (токен R2)") ?></li>
-						<li><?= hbc_bi("Optional prefix (folder inside bucket, e.g. s21)", "Необязательный prefix (папка в bucket, напр. s21)") ?></li>
+						<li><?= hbc_bi("Optional prefix (folder inside bucket, e.g. backups)", "Необязательный prefix (папка в bucket, напр. backups)") ?></li>
 						<li><?= hbc_bi("rclone remote name (default r2hestia)", "Имя remote rclone (по умолчанию r2hestia)") ?></li>
 					</ul>
 					<p class="u-text-small u-mt10"><strong><?= hbc_bi("Do not fill / not needed", "Не заполняйте / не нужно") ?>:</strong></p>
@@ -231,11 +240,11 @@ if (!function_exists('hbc_bi')) {
 					<label class="form-label hbc-form-label" for="hbc-prefix-select"><?= hbc_bi("Folder prefix in bucket", "Папка-prefix в bucket") ?></label>
 					<select class="form-control" id="hbc-prefix-select"></select>
 					<?= hbc_hint("Or enter a new prefix below:", "Или введите новый prefix ниже:") ?>
-					<input class="form-control u-mt10" type="text" id="hbc-prefix-new" name="prefix_new" placeholder="s21">
+					<input class="form-control u-mt10" type="text" id="hbc-prefix-new" name="prefix_new" placeholder="backups">
 				</div>
 				<div class="form-group">
 					<label class="form-label hbc-form-label" for="hbc-prefix"><?= hbc_bi("Prefix (path)", "Prefix (путь)") ?></label>
-					<input class="form-control" type="text" id="hbc-prefix" name="prefix" placeholder="s21">
+					<input class="form-control" type="text" id="hbc-prefix" name="prefix" placeholder="backups">
 					<?= hbc_hint(
 						"Optional subfolder for all backup objects (full tar and restic). Empty = bucket root.",
 						"Необязательная подпапка для всех объектов бэкапа (полные tar и restic). Пусто = корень bucket."
@@ -330,12 +339,44 @@ if (!function_exists('hbc_bi')) {
 				<button type="button" class="button button-secondary" id="hbc-refresh-users">
 					<i class="fas fa-rotate"></i> <?= _("Refresh users") ?>
 				</button>
+				<button type="button" class="button" id="hbc-save-all-users" disabled>
+					<i class="fas fa-floppy-disk"></i> <?= _("Save all changed") ?>
+				</button>
 				<button type="button" class="button button-secondary" id="hbc-run-dry">
 					<i class="fas fa-eye"></i> <?= _("Dry-run orchestrator") ?>
 				</button>
 			</div>
 			<div class="hbc-users-wrap" id="hbc-users-table">…</div>
 			<pre class="hbc-log" id="hbc-users-log" hidden></pre>
+		</section>
+
+		<section class="hbc-panel" data-panel="6">
+			<h1 class="u-mb10"><i class="fas fa-archive icon-orange"></i> <?= _("User backups") ?></h1>
+			<p class="u-mb10 u-text-small"><?= _("All panel users with their latest full tar and incremental restic snapshot. Open a user to list every backup. Restore is available only while logged in as that user, using stock Hestia restore.") ?></p>
+			<input type="hidden" id="hbc-restore-user" value="">
+			<div class="hbc-toolbar u-mb15">
+				<button type="button" class="button button-secondary" id="hbc-restore-refresh">
+					<i class="fas fa-rotate"></i> <?= _("Refresh users") ?>
+				</button>
+			</div>
+			<div id="hbc-restore-users-wrap" class="hbc-users-wrap u-mb15">
+				<p class="u-text-small">…</p>
+			</div>
+			<div id="hbc-restore-detail" class="hbc-restore-detail u-mb15" hidden>
+				<div class="hbc-toolbar u-mb10">
+					<button type="button" class="button button-secondary" id="hbc-restore-back">
+						<i class="fas fa-arrow-left"></i> <?= _("All users") ?>
+					</button>
+					<span class="u-text-large" id="hbc-restore-detail-title"></span>
+				</div>
+				<div id="hbc-restore-lists" class="hbc-restore-lists">
+					<h2 class="u-text-large u-mb10"><?= _("Full tar backups") ?></h2>
+					<div id="hbc-restore-full-table" class="hbc-users-wrap u-mb20">…</div>
+					<h2 class="u-text-large u-mb10"><?= _("Incremental restic snapshots") ?></h2>
+					<div id="hbc-restore-restic-table" class="hbc-users-wrap">…</div>
+				</div>
+			</div>
+			<pre class="hbc-log" id="hbc-restore-log" hidden></pre>
 		</section>
 	</div>
 </div>

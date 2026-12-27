@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# info: list full tar and incremental restic backups for a Hestia user (JSON)
+# options: --user USER
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+user=""
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--user)
+		user=$2
+		shift 2
+		;;
+	-h | --help)
+		die_json 2 "usage: --user USER"
+		;;
+	*)
+		die_json 2 "unknown argument"
+		;;
+	esac
+done
+
+[[ -n "$user" ]] || die_json 2 "user required"
+[[ "$user" =~ ^[a-z0-9][a-z0-9_-]{0,30}$ ]] || die_json 2 "invalid user"
+[[ -d "${HESTIA_DIR}/data/users/${user}" ]] || die_json 4 "user not found"
+
+full_json=""
+full_raw=""
+if full_json=$(hestia_cmd v-list-user-backups "$user" json 2>/dev/null); then
+	:
+else
+	full_json=""
+	if full_raw=$(hestia_cmd v-list-user-backups "$user" 2>&1); then
+		:
+	else
+		full_raw=""
+	fi
+fi
+
+restic_raw=""
+restic_err=""
+if restic_raw=$(hestia_cmd v-list-user-backups-restic "$user" 2>&1); then
+	:
+else
+	restic_err=$(echo "$restic_raw" | head -n3 | tr '\n' ' ')
+	restic_raw=""
+fi
+
+python3 - "$user" "$full_json" "$full_raw" "$restic_raw" "$restic_err" <<'PY'
+import json, re, sys
+
+user, full_json, full_raw, restic_raw, restic_err = sys.argv[1:6]
+
+def clock_from_backup_name(name: str):
+    m = re.search(r"\.(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})\.tar$", name)
+    if not m:
+        return "", ""
+    return m.group(1), f"{m.group(2)}:{m.group(3)}:{m.group(4)}"
+
+
+full = []
+parsed_json = False
+if (full_json or "").strip().startswith("{"):
+    try:
+        data = json.loads(full_json)
+        if isinstance(data, dict):
+            parsed_json = True
+            for name, meta in data.items():
+                if not str(name).endswith(".tar"):
+                    continue
+                meta = meta if isinstance(meta, dict) else {}
+                date_from_name, time_from_name = clock_from_backup_name(name)
+                size_raw = str(meta.get("SIZE") or "")
+                size_disp = f"{size_raw} MB" if re.fullmatch(r"\d+", size_raw) else size_raw
+                full.append(
+                    {
+                        "name": name,
+                        "type": meta.get("TYPE") or "",
+                        "size": size_disp,
+                        "runtime_min": str(meta.get("RUNTIME") or ""),
+                        "date": meta.get("DATE") or date_from_name,
+                        "time": meta.get("TIME") or time_from_name,
+                    }
+                )
+            full.sort(key=lambda b: f"{b.get('date','')} {b.get('time','')}", reverse=True)
+    except Exception:
+        parsed_json = False
+
+if not parsed_json:
+    for line in (full_raw or "").splitlines():
+        line = line.strip()
+        if not line or line.startswith("BACKUP") or line.startswith("------"):
+            continue
+        parts = re.split(r"\s{2,}", line)
+        if len(parts) < 2:
+            parts = line.split()
+        if len(parts) < 2:
+            continue
+        name = parts[0]
+        if not name.endswith(".tar"):
+            continue
+        date_from_name, time_from_name = clock_from_backup_name(name)
+        size_raw = parts[2] if len(parts) > 2 else ""
+        if re.fullmatch(r"\d+", size_raw or ""):
+            size_disp = f"{size_raw} MB"
+        else:
+            size_disp = size_raw
+        full.append(
+            {
+                "name": name,
+                "type": parts[1] if len(parts) > 1 else "",
+                "size": size_disp,
+                "runtime_min": parts[3] if len(parts) > 3 else "",
+                "date": date_from_name or (parts[4] if len(parts) > 4 else ""),
+                "time": time_from_name,
+            }
+        )
+
+restic = []
+for line in (restic_raw or "").splitlines():
+    line = line.strip()
+    if not line or line.startswith("ID") or line.startswith("---"):
+        continue
+    m = re.match(
+        r"^([0-9a-f]{6,16})\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})\s+(\S+)\s+(\S*)\s+(.+?)\s{2,}(\S.+)$",
+        line,
+    )
+    if m:
+        restic.append(
+            {
+                "id": m.group(1),
+                "time": m.group(2),
+                "host": m.group(3),
+                "tags": m.group(4).strip(),
+                "paths": m.group(5).strip(),
+                "size": m.group(6).strip(),
+            }
+        )
+        continue
+    parts = line.split()
+    if len(parts) >= 3 and re.fullmatch(r"[0-9a-f]{6,16}", parts[0]):
+        restic.append(
+            {
+                "id": parts[0],
+                "time": " ".join(parts[1:3]) if len(parts) > 2 else parts[1],
+                "host": parts[3] if len(parts) > 3 else "",
+                "tags": "",
+                "paths": "",
+                "size": parts[-1] if len(parts) > 4 else "",
+            }
+        )
+
+out = {
+    "ok": True,
+    "user": user,
+    "full": full,
+    "full_count": len(full),
+    "restic": restic,
+    "restic_available": bool(restic) or not bool(restic_err),
+}
+if restic_err and not restic:
+    out["restic_error"] = restic_err.strip()[:240]
+print(json.dumps(out, ensure_ascii=False))
+PY

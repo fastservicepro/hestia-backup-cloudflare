@@ -235,6 +235,9 @@ switch ($action) {
 		$payload = ["target" => "user", "user" => $user];
 		if ($useDefault) {
 			$payload["use_server_default"] = true;
+			if ($keep !== "") {
+				$payload["keep_backups"] = (int) $keep;
+			}
 		} else {
 			$payload = array_merge($payload, bc_schedule_payload_from_post());
 			if ($keep !== "") {
@@ -342,6 +345,29 @@ switch ($action) {
 
 	case "check_update":
 		[$rc, $raw, $json] = bc_exec("$bin /usr/local/hestia/bin/v-backup-center-check-update");
+		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
+		break;
+
+	case "install_update":
+		set_time_limit(900);
+		[$rc, $raw, $json] = bc_exec("$bin /usr/local/hestia/bin/v-backup-center-install-update");
+		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
+		break;
+
+	case "list_restore_users":
+		[$rc, $raw, $json] = bc_exec("$bin /usr/local/hestia/bin/v-backup-center-list-restore-users");
+		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
+		break;
+
+	case "list_user_backups":
+		$user = trim($_GET["user"] ?? ($_POST["user"] ?? ""));
+		if ($user === "" || !preg_match('/^[a-z0-9][a-z0-9_-]{0,30}$/i', $user)) {
+			echo json_encode(["ok" => false, "error" => "invalid user"]);
+			exit();
+		}
+		[$rc, $raw, $json] = bc_exec(
+			"$bin /usr/local/hestia/bin/v-backup-center-list-user-backups --user " . escapeshellarg($user)
+		);
 		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
 		break;
 

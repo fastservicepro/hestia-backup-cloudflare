@@ -32,7 +32,11 @@ for cmd in \
 	v-backup-center-ensure-restic-cron \
 	v-backup-center-set-incremental \
 	v-backup-center-set-user-incremental \
-	v-backup-center-test-due-logic
+	v-backup-center-test-due-logic \
+	v-backup-center-list-user-backups \
+	v-backup-center-list-restore-users \
+	v-backup-center-restore-user \
+	v-backup-center-restore-status
 do
 	[[ -x "$MODULE/bin/$cmd" ]] && ln -sfn "$MODULE/bin/$cmd" "/usr/local/hestia/bin/$cmd"
 done

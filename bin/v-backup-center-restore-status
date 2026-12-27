@@ -1,0 +1,239 @@
+#!/usr/bin/env bash
+# info: read persisted restore job status for one Hestia user (JSON)
+# options: --user USER
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+user=""
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--user)
+		user=$2
+		shift 2
+		;;
+	-h | --help)
+		die_json 2 "usage: --user USER"
+		;;
+	*)
+		die_json 2 "unknown argument"
+		;;
+	esac
+done
+
+[[ -n "$user" ]] || die_json 2 "user required"
+[[ "$user" =~ ^[a-z0-9][a-z0-9_-]{0,30}$ ]] || die_json 2 "invalid user"
+[[ -d "${HESTIA_DIR}/data/users/${user}" ]] || die_json 4 "user not found"
+
+JOB_DIR="${BC_DATA}/restore-jobs"
+JOB_FILE="${JOB_DIR}/${user}.json"
+QUEUE_FILE="${HESTIA_DIR}/data/queue/backup.pipe"
+RESTORE_LOG="${HESTIA_DIR}/log/restore.log"
+NOTIFY_FILE="${HESTIA_DIR}/data/users/${user}/notifications.conf"
+ERROR_LOG="${HESTIA_DIR}/log/error.log"
+SYSTEM_LOG="${HESTIA_DIR}/log/system.log"
+
+python3 - "$user" "$JOB_FILE" "$QUEUE_FILE" "$RESTORE_LOG" "$NOTIFY_FILE" "$ERROR_LOG" "$SYSTEM_LOG" <<'PY'
+import json, os, re, subprocess, sys, time
+
+user, job_file, queue_file, restore_log, notify_file, error_log, system_log = sys.argv[1:8]
+
+def load_job():
+    if not os.path.isfile(job_file):
+        return None
+    try:
+        with open(job_file, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+def save_job(job):
+    os.makedirs(os.path.dirname(job_file), exist_ok=True)
+    tmp = job_file + ".tmp"
+    job["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(job, f, ensure_ascii=False)
+        f.write("\n")
+    os.replace(tmp, job_file)
+    try:
+        os.chmod(job_file, 0o640)
+    except OSError:
+        pass
+
+def read_text(path, max_bytes=200000):
+    if not os.path.isfile(path):
+        return ""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()[-max_bytes:]
+        return data.decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+def queue_has_restore():
+    text = read_text(queue_file, 50000)
+    if not text:
+        return False
+    for line in text.splitlines():
+        if user not in line:
+            continue
+        if "v-restore-user-restic" in line or "v-restore-user" in line:
+            return True
+    return False
+
+def process_running():
+    try:
+        out = subprocess.check_output(["ps", "-eo", "args"], text=True, stderr=subprocess.DEVNULL)
+    except Exception:
+        return False
+    for line in out.splitlines():
+        if "v-restore-user-restic" in line and f" {user} " in f" {line} ":
+            return True
+        if re.search(rf"v-restore-user\s+{re.escape(user)}\s+", line):
+            return True
+    return False
+
+def restore_stage(log_text):
+    stage = "running"
+    markers = [
+        ("-- USER FILES --", "user_files"),
+        ("-- CRON --", "cron"),
+        ("-- DB --", "databases"),
+        ("-- MAIL --", "mail"),
+        ("-- DNS --", "dns"),
+        ("-- WEB --", "web"),
+        ("Copied (new)", "download"),
+        ("Transferred:", "download"),
+    ]
+    for needle, name in markers:
+        if needle in log_text:
+            return name
+    if log_text.strip():
+        return "running"
+    return "running"
+
+def notify_after(started_at, backup):
+    text = read_text(notify_file, 80000)
+    if not text:
+        return None
+    # notifications.conf is one record per line
+    last = None
+    for line in text.splitlines():
+        if "Backup restored" not in line:
+            continue
+        if backup and backup not in line:
+            continue
+        last = line
+    if not last:
+        return None
+    if "successfully" in last:
+        return "success", "Backup restored successfully"
+    if "with errors" in last:
+        return "failed", "Backup restored with errors"
+    return None
+
+def error_after(backup):
+    text = read_text(error_log, 80000)
+    hits = []
+    for line in text.splitlines():
+        if "v-restore-user" not in line:
+            continue
+        if user not in line and (not backup or backup not in line):
+            continue
+        if "[Error" in line:
+            hits.append(line.strip())
+    return hits[-1] if hits else ""
+
+def idle_out():
+    print(json.dumps({"ok": True, "user": user, "state": "idle", "stage": "idle", "message": ""}, ensure_ascii=False))
+    sys.exit(0)
+
+job = load_job()
+if not job:
+    idle_out()
+
+job_user = (job.get("user") or "").strip()
+if job_user and job_user != user:
+    idle_out()
+
+backup = job.get("backup") or ""
+# Full tar names are USER.DATE_TIME.tar. Never surface another account's archive.
+if backup.endswith(".tar") and not backup.startswith(user + "."):
+    idle_out()
+started = job.get("started_at") or ""
+queued = queue_has_restore()
+running = process_running()
+log_text = read_text(restore_log)
+log_mtime = os.path.getmtime(restore_log) if os.path.isfile(restore_log) else 0
+job_started_epoch = 0
+try:
+    # started_at like 2026-12-27T16:12:42+0100
+    job_started_epoch = time.mktime(time.strptime(started[:19], "%Y-%m-%dT%H:%M:%S"))
+except Exception:
+    job_started_epoch = 0
+
+if queued and not running:
+    job["state"] = "queued"
+    job["stage"] = "queued"
+    job["message"] = "Restore is queued in Hestia and will start shortly."
+    save_job(job)
+elif running:
+    stage = restore_stage(log_text if log_mtime + 5 >= job_started_epoch else "")
+    labels = {
+        "download": "Downloading backup archive",
+        "web": "Restoring web domains",
+        "dns": "Restoring DNS",
+        "mail": "Restoring mail",
+        "databases": "Restoring databases",
+        "cron": "Restoring cron jobs",
+        "user_files": "Restoring user files",
+        "running": "Restore is running",
+    }
+    job["state"] = "running"
+    job["stage"] = stage
+    job["message"] = labels.get(stage, "Restore is running")
+    save_job(job)
+else:
+    note = notify_after(started, backup)
+    if note:
+        state, msg = note
+        job["state"] = state
+        job["stage"] = "done" if state == "success" else "failed"
+        job["message"] = msg
+        save_job(job)
+    elif job.get("state") in ("success", "failed"):
+        pass
+    else:
+        err = error_after(backup)
+        sys_text = read_text(system_log, 80000)
+        restored = False
+        for line in sys_text.splitlines():
+            if "v-restore-user" in line and user in line and backup in line and "[Error" not in line:
+                restored = True
+        if restored and not err:
+            job["state"] = "success"
+            job["stage"] = "done"
+            job["message"] = "Backup restored successfully"
+            save_job(job)
+        elif err and job.get("state") in ("queued", "running"):
+            job["state"] = "failed"
+            job["stage"] = "failed"
+            job["message"] = err[-240:]
+            save_job(job)
+        elif job.get("state") == "queued":
+            job["message"] = "Restore is queued in Hestia and will start shortly."
+            save_job(job)
+
+out = {
+    "ok": True,
+    "user": user,
+    "kind": job.get("kind") or "",
+    "backup": backup,
+    "state": job.get("state") or "idle",
+    "stage": job.get("stage") or "",
+    "message": job.get("message") or "",
+    "started_at": job.get("started_at") or "",
+    "updated_at": job.get("updated_at") or "",
+}
+print(json.dumps(out, ensure_ascii=False))
+PY

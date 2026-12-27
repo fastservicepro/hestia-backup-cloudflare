@@ -1,5 +1,5 @@
 .hbc-wrap {
-	max-width: 920px;
+	max-width: 1024px;
 	margin: 0 auto;
 }
 
@@ -240,41 +240,211 @@
 }
 
 .hbc-users-wrap {
-	overflow-x: auto;
+	overflow-x: visible;
 	border: 1px solid var(--color-border, #3a3a40);
 	border-radius: 6px;
 }
 
 .hbc-users-table {
 	width: 100%;
+	table-layout: fixed;
 	border-collapse: collapse;
-	font-size: 0.85rem;
+	font-size: 0.78rem;
+}
+
+.hbc-restore-backups-table {
+	table-layout: auto;
+}
+
+.hbc-restore-backups-table th:nth-child(2),
+.hbc-restore-backups-table td:nth-child(2),
+.hbc-restore-backups-table th:nth-child(3),
+.hbc-restore-backups-table td:nth-child(3) {
+	white-space: nowrap;
+}
+
+.hbc-restore-backups-table th:first-child,
+.hbc-restore-backups-table td:first-child {
+	word-break: break-all;
+	min-width: 12rem;
 }
 
 .hbc-users-table th,
 .hbc-users-table td {
-	padding: 0.5rem 0.65rem;
+	padding: 0.32rem 0.35rem;
 	border-bottom: 1px solid var(--color-border, #3a3a40);
-	vertical-align: middle;
+	vertical-align: top;
 	text-align: left;
 }
 
 .hbc-users-table th {
 	font-weight: 600;
+	font-size: 0.76rem;
 	background: var(--color-background-raised, #1e1e22);
+	vertical-align: middle;
 }
 
 .hbc-users-table tr:last-child td {
 	border-bottom: none;
 }
 
-.hbc-users-table select,
-.hbc-users-table input[type="text"],
-.hbc-users-table input[type="number"] {
-	max-width: 10rem;
+.hbc-users-table col.hbc-col-user { width: 15%; }
+.hbc-users-table col.hbc-col-inc { width: 6%; }
+.hbc-users-table col.hbc-col-check { width: 5%; }
+.hbc-users-table col.hbc-col-sched { width: 26%; }
+.hbc-users-table col.hbc-col-keep { width: 7%; }
+.hbc-users-table col.hbc-col-save { width: 4%; }
+.hbc-users-table col.hbc-col-last { width: 14%; }
+
+.hbc-users-table th.hbc-col-check,
+.hbc-users-table td.hbc-col-check {
+	text-align: center;
+	vertical-align: middle;
+}
+
+.hbc-users-table td.hbc-col-inc,
+.hbc-users-table td.hbc-col-keep,
+.hbc-users-table td.hbc-col-save {
+	vertical-align: middle;
+}
+
+.hbc-user-cell {
+	line-height: 1.35;
+	word-break: break-word;
+}
+
+.hbc-user-name {
+	display: inline;
 	font-size: 0.82rem;
+}
+
+.hbc-user-backup-count {
+	margin-top: 0.15rem;
+	font-size: 0.74rem;
+	opacity: 0.85;
+	font-family: ui-monospace, monospace;
+}
+
+.hbc-users-row--dirty {
+	background: rgba(91, 95, 199, 0.08);
+}
+
+.hbc-sched-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 0.2rem;
+	max-width: 100%;
+}
+
+.hbc-input-compact {
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	font-size: 0.76rem;
+	padding: 0.2rem 0.3rem;
+	box-sizing: border-box;
+}
+
+.hbc-col-inc .hbc-input-compact {
+	max-width: 3.25rem;
+}
+
+.hbc-col-keep .hbc-input-compact {
+	max-width: 3.5rem;
+}
+
+.hbc-btn-icon {
+	padding: 0.35rem 0.45rem;
+	min-width: 0;
+	line-height: 1;
+}
+
+.hbc-btn-icon .fas {
+	pointer-events: none;
+}
+
+.hbc-sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	border: 0;
+}
+
+.hbc-col-last {
+	font-size: 0.72rem;
+	word-break: break-word;
+	line-height: 1.3;
 }
 
 .hbc-users-table .form-control--cron {
 	max-width: 14rem;
+}
+
+.hbc-user-sched-block {
+	border: 1px solid var(--color-border, #3a3a40);
+	border-radius: 6px;
+	padding: 0.85rem 1rem;
+	margin-bottom: 1rem;
+	background: var(--color-background-raised, #1e1e22);
+}
+
+.hbc-user-sched-block .hbc-sched-stack {
+	gap: 0.45rem;
+}
+
+.hbc-user-sched-block .form-label {
+	margin-bottom: 0.25rem;
+	font-size: 0.85rem;
+}
+
+.hbc-user-metrics {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+	gap: 0.5rem 1rem;
+	margin: 0.5rem 0 0;
+}
+
+.hbc-user-metrics dt {
+	font-size: 0.78rem;
+	opacity: 0.85;
+	margin: 0;
+}
+
+.hbc-user-metrics dd {
+	margin: 0.1rem 0 0;
+	font-family: ui-monospace, monospace;
+	font-size: 0.88rem;
+}
+
+.hbc-restore-status {
+	border: 1px solid var(--color-border, #3a3a40);
+	border-radius: 6px;
+	padding: 0.75rem 1rem;
+	background: var(--color-background-raised, #1e1e22);
+}
+
+.hbc-restore-status.is-running {
+	border-color: #5b5fc7;
+}
+
+.hbc-restore-status.is-ok {
+	border-color: #2f7d4a;
+}
+
+.hbc-restore-status.is-err {
+	border-color: #8b3a3a;
+}
+
+.hbc-restore-status.is-running strong::after {
+	content: " …";
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.hbc-restore-status.is-running strong::after {
+		content: "";
+	}
 }

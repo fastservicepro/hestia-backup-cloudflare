@@ -27,6 +27,10 @@ CMDS=(
 	v-backup-center-set-incremental
 	v-backup-center-set-user-incremental
 	v-backup-center-test-due-logic
+	v-backup-center-list-user-backups
+	v-backup-center-list-restore-users
+	v-backup-center-restore-user
+	v-backup-center-restore-status
 )
 for cmd in "${CMDS[@]}"; do
 	rm -f "/usr/local/hestia/bin/$cmd"

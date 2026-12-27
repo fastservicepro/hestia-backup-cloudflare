@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# info: queue a stock Hestia restore for one user (same path as /list/backup/)
+# options: --user USER (--full BACKUP.tar | --restic SNAPSHOT_ID) --yes-restore
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+user=""
+full=""
+restic=""
+confirm=""
+HESTIA_LAST_OUTPUT=""
+JOB_DIR="${BC_DATA}/restore-jobs"
+
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--user)
+		user=$2
+		shift 2
+		;;
+	--full)
+		full=$2
+		shift 2
+		;;
+	--restic)
+		restic=$2
+		shift 2
+		;;
+	--yes-restore) confirm="yes"; shift ;;
+	-h | --help)
+		die_json 2 "usage: --user USER --full name.tar --yes-restore | --restic SNAPSHOT --yes-restore"
+		;;
+	*)
+		die_json 2 "unknown argument"
+		;;
+	esac
+done
+
+[[ -n "$user" ]] || die_json 2 "user required"
+[[ "$user" =~ ^[a-z0-9][a-z0-9_-]{0,30}$ ]] || die_json 2 "invalid user"
+[[ -d "${HESTIA_DIR}/data/users/${user}" ]] || die_json 4 "user not found"
+[[ "$confirm" == "yes" ]] || die_json 2 "pass --yes-restore to confirm"
+
+if [[ -n "$full" && -n "$restic" ]]; then
+	die_json 2 "specify only one of --full or --restic"
+fi
+if [[ -z "$full" && -z "$restic" ]]; then
+	die_json 2 "specify --full or --restic"
+fi
+
+hestia_run_capture() {
+	local name=$1
+	shift
+	local tmp rc
+	tmp=$(mktemp)
+	set +e
+	hestia_cmd "$name" "$@" >"$tmp" 2>&1
+	rc=$?
+	set -e
+	HESTIA_LAST_OUTPUT=$(cat "$tmp")
+	rm -f "$tmp"
+	return $rc
+}
+
+hestia_error_message() {
+	local out=${HESTIA_LAST_OUTPUT:-}
+	local msg
+	msg=$(printf '%s\n' "$out" | grep -E '^Error:' | tail -1 | sed 's/^Error:[[:space:]]*//')
+	if [[ -n "$msg" ]]; then
+		printf '%s' "$msg"
+		return
+	fi
+	msg=$(printf '%s\n' "$out" | grep -viE '^$' | tail -1)
+	printf '%s' "${msg:-command failed}"
+}
+
+write_job() {
+	local state=$1 stage=$2 message=$3
+	mkdir -p "$JOB_DIR"
+	chmod 700 "$JOB_DIR" 2>/dev/null || true
+	python3 - "$JOB_DIR/${user}.json" "$user" "$state" "$stage" "$message" "${full}" "${restic}" <<'PY'
+import json, os, sys, time
+path, user, state, stage, message, full, restic = sys.argv[1:8]
+now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+prev = {}
+if os.path.isfile(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            prev = json.load(f)
+    except Exception:
+        prev = {}
+started = prev.get("started_at") or now
+if state == "queued":
+    started = now
+job = {
+    "ok": True,
+    "user": user,
+    "kind": "restic" if restic else "full",
+    "backup": restic or full,
+    "state": state,
+    "stage": stage,
+    "message": message,
+    "started_at": started,
+    "updated_at": now,
+}
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(job, f, ensure_ascii=False)
+    f.write("\n")
+os.replace(tmp, path)
+os.chmod(path, 0o640)
+PY
+}
+
+log_msg INFO "restore requested user=$user full=${full:-} restic=${restic:-}"
+
+if [[ -n "$full" ]]; then
+	[[ "$full" =~ ^[a-z0-9][a-z0-9._-]{0,120}\.tar$ ]] || die_json 2 "invalid backup name"
+	if ! hestia_cmd v-list-user-backups "$user" json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if sys.argv[1] in d else 1)' "$full"; then
+		die_json 4 "backup not found for user"
+	fi
+	write_job queued queued "Restore queued with stock Hestia (v-schedule-user-restore)"
+	log_msg INFO "calling v-schedule-user-restore user=$user backup=$full"
+	if ! hestia_run_capture v-schedule-user-restore "$user" "$full"; then
+		write_job failed failed "$(hestia_error_message)"
+		die_json 4 "$(hestia_error_message)"
+	fi
+	printf '{"ok":true,"queued":true,"user":"%s","kind":"full","backup":"%s","state":"queued","stage":"queued"}\n' \
+		"$(json_escape "$user")" "$(json_escape "$full")"
+	exit 0
+fi
+
+[[ "$restic" =~ ^[0-9a-fA-F]{6,64}$ ]] || die_json 2 "invalid restic snapshot id"
+if ! hestia_cmd v-list-user-backups-restic "$user" 2>/dev/null | grep -qE "^${restic}[[:space:]]|[[:space:]]${restic}[[:space:]]"; then
+	# restic list formats vary; fall back to substring match on snapshot id
+	if ! hestia_cmd v-list-user-backups-restic "$user" 2>/dev/null | grep -qF "$restic"; then
+		die_json 4 "snapshot not found for user"
+	fi
+fi
+write_job queued queued "Restore queued with stock Hestia (v-schedule-user-restore-restic)"
+log_msg INFO "calling v-schedule-user-restore-restic user=$user snapshot=$restic"
+if ! hestia_run_capture v-schedule-user-restore-restic "$user" "$restic"; then
+	write_job failed failed "$(hestia_error_message)"
+	die_json 4 "$(hestia_error_message)"
+fi
+printf '{"ok":true,"queued":true,"user":"%s","kind":"restic","snapshot":"%s","state":"queued","stage":"queued"}\n' \
+	"$(json_escape "$user")" "$(json_escape "$restic")"

@@ -9,4 +9,5 @@ if ($_SESSION["userContext"] === "admin" && empty($_SESSION["look"])) {
 }
 
 $TAB = "BACKUP";
-render_page($_SESSION["user"], $TAB, "backup_center_user");
+$page_user = !empty($_SESSION["look"]) ? $_SESSION["look"] : $_SESSION["user"];
+render_page($page_user, $TAB, "backup_center_user");

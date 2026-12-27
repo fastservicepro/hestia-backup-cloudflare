@@ -3,6 +3,7 @@ Defaults:hestiaweb !requiretty
 
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-status ""
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-check-update ""
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-install-update ""
 
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-configure-rclone --repair-host
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-configure-rclone --json-file *
@@ -67,7 +68,11 @@ hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set 
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --preset weekly_sun_3am --keep-backups * --incremental no
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --json-file *
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --backups-disabled yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --backups-disabled yes --incremental yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --backups-disabled yes --incremental no
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --backups-disabled no
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --backups-disabled no --incremental yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --backups-disabled no --incremental no
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --use-server-default
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --use-server-default --incremental yes
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --use-server-default --incremental no
@@ -93,4 +98,10 @@ hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-increme
 
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-user-incremental --user * --yes
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-user-incremental --user * --no
+
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-list-restore-users ""
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-list-user-backups --user *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-restore-user --user * --full * --yes-restore
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-restore-user --user * --restic * --yes-restore
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-restore-status --user *
 

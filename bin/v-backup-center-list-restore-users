@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# info: list panel users with latest full tar and latest restic snapshot (JSON, read-only)
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+source /usr/local/hestia-backup-center/lib/policy.sh
+require_root
+
+list_bin="${HESTIA_BIN:-/usr/local/hestia/bin}/v-backup-center-list-user-backups"
+[[ -x "$list_bin" ]] || list_bin="/usr/local/hestia-backup-center/bin/v-backup-center-list-user-backups"
+
+payload_file=$(mktemp /tmp/hbcrestorelist.XXXXXX)
+chmod 600 "$payload_file"
+trap 'rm -f "$payload_file"' EXIT
+
+{
+	echo '['
+	first=1
+	while IFS= read -r user; do
+		[[ -n "$user" ]] || continue
+		[[ "$user" =~ ^[a-z0-9][a-z0-9_-]{0,30}$ ]] || continue
+		raw=""
+		if raw=$("$list_bin" --user "$user" 2>/dev/null); then
+			:
+		else
+			raw='{"ok":false}'
+		fi
+		if [[ $first -eq 1 ]]; then
+			first=0
+		else
+			echo ','
+		fi
+		printf '%s' "$raw"
+	done < <(list_hestia_users | LC_ALL=C sort -u)
+	echo
+	echo ']'
+} >"$payload_file"
+
+python3 - "$payload_file" <<'PY'
+import json, sys
+
+path = sys.argv[1]
+with open(path, encoding="utf-8") as f:
+    rows = json.load(f)
+
+def latest_full(full):
+    if not full:
+        return None
+
+    def key(b):
+        d = (b.get("date") or "").strip()
+        t = (b.get("time") or "").strip()
+        return f"{d} {t}".strip()
+
+    best = max(full, key=key)
+    return {
+        "name": best.get("name") or "",
+        "date": best.get("date") or "",
+        "time": best.get("time") or "",
+        "size": best.get("size") or "",
+    }
+
+def latest_restic(restic):
+    if not restic:
+        return None
+    best = max(restic, key=lambda s: (s.get("time") or "").strip())
+    return {
+        "id": best.get("id") or "",
+        "time": best.get("time") or "",
+        "size": best.get("size") or "",
+    }
+
+users = []
+for item in rows:
+    if not isinstance(item, dict) or not item.get("ok"):
+        continue
+    user = item.get("user") or ""
+    if not user:
+        continue
+    entry = {
+        "user": user,
+        "last_full": latest_full(item.get("full") or []),
+        "last_restic": latest_restic(item.get("restic") or []),
+    }
+    err = item.get("restic_error")
+    if err and not entry["last_restic"]:
+        entry["restic_error"] = str(err)[:120]
+    users.append(entry)
+
+print(json.dumps({"ok": True, "users": users}, ensure_ascii=False))
+PY

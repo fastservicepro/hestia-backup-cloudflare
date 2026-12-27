@@ -29,6 +29,7 @@
 			li.classList.toggle("is-active", li.dataset.step === String(n));
 			li.addEventListener("click", () => showPanel(li.dataset.step));
 		});
+		if (String(n) === "6") loadRestoreUsersOverview();
 	}
 
 	document.querySelectorAll(".hbc-steps li").forEach((li) => {
@@ -42,6 +43,63 @@
 	function badge(ok, yes, no) {
 		const cls = ok ? "hbc-badge--ok" : "hbc-badge--err";
 		return `<span class="hbc-badge ${cls}">${ok ? yes : no}</span>`;
+	}
+
+	function extractResticCronSchedule(j) {
+		if (j && j.restic_cron_schedule) return String(j.restic_cron_schedule).trim();
+		const line = (j && j.restic_cron_line) || "";
+		const m = line.trim().match(/^([0-9*/,-]+\s+[0-9*/,-]+\s+[0-9*/,-]+\s+[0-9*/,-]+\s+[0-9*/,-]+)/);
+		return m ? m[1] : "";
+	}
+
+	function describeResticCronSchedule(schedule) {
+		if (!schedule) return "";
+		const p = schedule.trim().split(/\s+/);
+		if (p.length < 5) return schedule;
+		const min = parseInt(p[0], 10);
+		const hour = parseInt(p[1], 10);
+		const dom = p[2];
+		const mon = p[3];
+		const dow = p[4];
+		if (Number.isNaN(min) || Number.isNaN(hour)) return schedule;
+		const hm =
+			String(hour).padStart(2, "0") + ":" + String(min).padStart(2, "0");
+		if (dom === "*" && mon === "*" && dow === "*") {
+			return _("Every day at") + " " + hm;
+		}
+		if (dom === "*" && mon === "*" && dow !== "*") {
+			const labels = [
+				_("Sunday"),
+				_("Monday"),
+				_("Tuesday"),
+				_("Wednesday"),
+				_("Thursday"),
+				_("Friday"),
+				_("Saturday"),
+			];
+			const wi = parseInt(dow, 10);
+			const wd = labels[wi] || dow;
+			return _("Every") + " " + wd + " " + _("at") + " " + hm;
+		}
+		return schedule;
+	}
+
+	function incrementalScheduleNoteHtml(j) {
+		const configured = !!(j && j.restic_cron_configured);
+		const schedule = extractResticCronSchedule(j);
+		if (!configured || !schedule) {
+			return `<strong>${_("Incremental backups are not scheduled on this server.")}</strong>`;
+		}
+		const human = describeResticCronSchedule(schedule);
+		return (
+			`<strong>${_("Live incremental run time")}:</strong> ${human}` +
+			` <span class="u-text-small">(<code>${schedule}</code>)</span>`
+		);
+	}
+
+	function updateIncrementalScheduleNote(j) {
+		const el = document.getElementById("hbc-incremental-schedule-note");
+		if (el) el.innerHTML = incrementalScheduleNoteHtml(j);
 	}
 
 	function renderSummary(j) {
@@ -89,8 +147,9 @@
 				<dt>${_("BACKUP_INCREMENTAL (server)")}</dt><dd>${j.backup_incremental || _("—")}</dd>
 				<dt>${_("Restic REPO")}</dt><dd class="u-text-small">${repo}</dd>
 				<dt>${_("Incremental retention")}</dt><dd class="u-text-small">SNAPSHOTS=${rc.SNAPSHOTS || "—"} · daily=${rc.KEEP_DAILY || "—"} · weekly=${rc.KEEP_WEEKLY || "—"} · monthly=${rc.KEEP_MONTHLY || "—"} · yearly=${rc.KEEP_YEARLY || "—"}</dd>
-				<dt>${_("Restic cron")}</dt><dd>${badge(j.restic_cron_configured, _("configured"), _("not set"))}<br><span class="u-text-small">${j.restic_cron_line || ""}</span></dd>
+				<dt>${_("Restic cron")}</dt><dd>${badge(j.restic_cron_configured, _("configured"), _("not set"))}<br><span class="u-text-small">${j.restic_cron_line || ""}</span>${j.restic_cron_schedule ? `<br><span class="u-text-small">${_("Schedule")}: <code>${j.restic_cron_schedule}</code>${describeResticCronSchedule(j.restic_cron_schedule) ? " — " + describeResticCronSchedule(j.restic_cron_schedule) : ""}</span>` : ""}</dd>
 			</dl>`;
+		updateIncrementalScheduleNote(j);
 		fillIncrementalForm(j);
 	}
 
@@ -222,11 +281,117 @@
 		modeEl?.addEventListener("change", (ev) => toggleScheduleFormMode(ev.target.value));
 	}
 
+	const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+	function effectiveKeepDisplay(u, eff) {
+		if (eff.keep_backups != null && eff.keep_backups !== "") return String(eff.keep_backups);
+		if (u.backups != null && u.backups !== "" && u.backups !== "—") return String(u.backups);
+		return "";
+	}
+
+	function userRowState(tr) {
+		if (!tr) return null;
+		return {
+			backupsOff: tr.querySelector(".hbc-backups-off")?.checked,
+			useDef: tr.querySelector(".hbc-use-default")?.checked,
+			incr: tr.querySelector(".hbc-user-incr")?.value,
+			mode: tr.querySelector(".hbc-user-mode")?.value,
+			hour: tr.querySelector(".hbc-user-hour")?.value,
+			weekday: tr.querySelector(".hbc-user-weekday")?.value,
+			interval: tr.querySelector(".hbc-user-interval")?.value,
+			keep: (tr.querySelector(".hbc-user-keep")?.value || "").trim(),
+		};
+	}
+
+	function captureUserRowBaseline(tr) {
+		if (!tr) return;
+		const state = userRowState(tr);
+		if (state) tr.dataset.rowBaseline = JSON.stringify(state);
+	}
+
+	function captureAllUserRowBaselines(wrap) {
+		wrap?.querySelectorAll("tbody tr").forEach(captureUserRowBaseline);
+	}
+
+	function rowDiffersFromBaseline(tr) {
+		if (!tr) return false;
+		if (tr.dataset.dirty === "1") return true;
+		const base = tr.dataset.rowBaseline;
+		if (!base) return false;
+		try {
+			return JSON.stringify(userRowState(tr)) !== base;
+		} catch (_e) {
+			return false;
+		}
+	}
+
+	function rowsNeedingSave(wrap, flushInput) {
+		if (!wrap) return [];
+		if (flushInput) {
+			const active = document.activeElement;
+			if (active && wrap.contains(active)) active.blur();
+		}
+		return [...wrap.querySelectorAll("tbody tr")].filter(rowDiffersFromBaseline);
+	}
+
+	function markUsersRowDirty(tr) {
+		if (!tr) return;
+		tr.dataset.dirty = "1";
+		tr.classList.add("hbc-users-row--dirty");
+		updateSaveAllButtonState();
+	}
+
+	function updateSaveAllButtonState() {
+		const saveAll = document.getElementById("hbc-save-all-users");
+		if (!saveAll) return;
+		const wrap = document.getElementById("hbc-users-table");
+		const any = wrap && rowsNeedingSave(wrap, false).length;
+		saveAll.disabled = !any;
+	}
+
+	function syncUserScheduleRow(tr) {
+		if (!tr) return;
+		const useDef = tr.querySelector(".hbc-use-default").checked;
+		const off = tr.querySelector(".hbc-backups-off").checked;
+		const mode = tr.querySelector(".hbc-user-mode").value;
+		const locked = useDef || off;
+		tr.querySelector(".hbc-user-mode").disabled = locked;
+		tr.querySelector(".hbc-user-hour").disabled = locked;
+		const wdLine = tr.querySelector(".hbc-sched-weekly");
+		const ivLine = tr.querySelector(".hbc-sched-interval");
+		const wdSel = tr.querySelector(".hbc-user-weekday");
+		const ivInp = tr.querySelector(".hbc-user-interval");
+		if (wdLine) wdLine.hidden = mode !== "weekly";
+		if (ivLine) ivLine.hidden = mode !== "interval";
+		if (wdSel) wdSel.disabled = locked || mode !== "weekly";
+		if (ivInp) ivInp.disabled = locked || mode !== "interval";
+	}
+
+	function bindUsersTable(wrap) {
+		wrap.querySelectorAll("tbody tr").forEach((tr) => syncUserScheduleRow(tr));
+		wrap.querySelectorAll("tbody input, tbody select").forEach((el) => {
+			const onEdit = () => {
+				const tr = el.closest("tr");
+				syncUserScheduleRow(tr);
+				markUsersRowDirty(tr);
+			};
+			el.addEventListener("change", onEdit);
+			if (el.type === "number") {
+				el.addEventListener("input", onEdit);
+			}
+		});
+		wrap.querySelectorAll(".hbc-save-user").forEach((btn) => {
+			btn.addEventListener("click", () => saveUserPolicy(btn.closest("tr")));
+		});
+		captureAllUserRowBaselines(wrap);
+	}
+
 	function renderUsersTable(users) {
 		const wrap = document.getElementById("hbc-users-table");
 		if (!wrap) return;
 		if (!users.length) {
 			wrap.innerHTML = `<p class="u-text-small">${_("No users found")}</p>`;
+			updateSaveAllButtonState();
 			return;
 		}
 		const rows = users
@@ -239,67 +404,56 @@
 					u.backups_disabled === "true" ||
 					(eff.backups_disabled === true || eff.backups_disabled === "true");
 				const incrVal = (u.backups_incremental || "no").toLowerCase() === "yes" ? "yes" : "no";
-				const incr = `<select class="form-control hbc-user-incr"><option value="yes" ${incrVal === "yes" ? "selected" : ""}>yes</option><option value="no" ${incrVal === "no" ? "selected" : ""}>no</option></select>`;
-				const keepDisplay =
-					!useDef && eff.keep_backups != null && eff.keep_backups !== ""
-						? String(eff.keep_backups)
-						: !useDef && u.backups
-							? String(u.backups)
-							: "";
-				const keepPlaceholder =
-					useDef && eff.keep_backups != null && eff.keep_backups !== ""
-						? String(eff.keep_backups)
-						: "—";
+				const incr = `<select class="form-control hbc-user-incr hbc-input-compact"><option value="yes" ${incrVal === "yes" ? "selected" : ""}>yes</option><option value="no" ${incrVal === "no" ? "selected" : ""}>no</option></select>`;
+				const keepVal = effectiveKeepDisplay(u, eff);
+				const backupCount = u.backups != null && u.backups !== "" ? String(u.backups) : "—";
 				const modeOpts = ["daily", "weekly", "interval"]
 					.map(
 						(m) =>
 							`<option value="${m}" ${m === sched.mode ? "selected" : ""}>${m === "daily" ? _("Daily") : m === "weekly" ? _("Weekly") : _("Every N days")}</option>`
 					)
 					.join("");
-				const wdOpts = WEEKDAY_LABELS.map(
+				const wdOpts = WEEKDAY_SHORT.map(
 					(lbl, i) => `<option value="${i}" ${i === sched.weekday ? "selected" : ""}>${lbl}</option>`
 				).join("");
+				const badgeSuspended =
+					u.suspended === "yes" ? ' <span class="hbc-badge hbc-badge--warn">suspended</span>' : "";
+				const badgeOff = disabled ? ' <span class="hbc-badge hbc-badge--warn">' + _("backups off") + "</span>" : "";
+				const schedBlock = `<div class="hbc-sched-stack">
+					<select class="form-control hbc-user-mode hbc-input-compact" ${useDef ? "disabled" : ""}>${modeOpts}</select>
+					<select class="form-control hbc-user-hour hbc-input-compact" ${useDef ? "disabled" : ""}>${hourSelectOptions(sched.hour)}</select>
+					<div class="hbc-sched-weekly" ${sched.mode !== "weekly" ? "hidden" : ""}>
+						<select class="form-control hbc-user-weekday hbc-input-compact" ${useDef || sched.mode !== "weekly" ? "disabled" : ""}>${wdOpts}</select>
+					</div>
+					<div class="hbc-sched-interval" ${sched.mode !== "interval" ? "hidden" : ""}>
+						<input class="form-control hbc-user-interval hbc-input-compact" type="number" min="1" max="90" value="${sched.interval}" ${useDef || sched.mode !== "interval" ? "disabled" : ""} title="${_("Every N days")}">
+					</div>
+				</div>`;
 				return `<tr data-user="${u.user}">
-					<td><strong>${u.user}</strong>${u.suspended === "yes" ? ' <span class="hbc-badge hbc-badge--warn">suspended</span>' : ""}${disabled ? ' <span class="hbc-badge hbc-badge--warn">' + _("backups off") + "</span>" : ""}</td>
-					<td>BACKUPS=${u.backups || "—"}</td>
-					<td>${incr}</td>
-					<td><label class="u-text-small" title="${_("Skip full and incremental backups for this user")}"><input type="checkbox" class="hbc-backups-off" data-was-off="${disabled ? "1" : "0"}" ${disabled ? "checked" : ""}> ${_("All backups off")}</label></td>
-					<td><label class="u-text-small"><input type="checkbox" class="hbc-use-default" ${useDef ? "checked" : ""}> ${_("server default")}</label></td>
-					<td><select class="form-control hbc-user-mode" ${useDef ? "disabled" : ""}>${modeOpts}</select></td>
-					<td><select class="form-control hbc-user-hour" ${useDef ? "disabled" : ""}>${hourSelectOptions(sched.hour)}</select></td>
-					<td class="hbc-user-weekday-cell"><select class="form-control hbc-user-weekday" ${useDef || sched.mode !== "weekly" ? "disabled" : ""}>${wdOpts}</select></td>
-					<td class="hbc-user-interval-cell"><input class="form-control hbc-user-interval" type="number" min="1" max="90" value="${sched.interval}" ${useDef || sched.mode !== "interval" ? "disabled" : ""}></td>
-					<td><input class="form-control hbc-user-keep" type="number" min="0" max="99" value="${keepDisplay}" placeholder="${keepPlaceholder}" title="${_("Optional BACKUPS override")}"></td>
-					<td><button type="button" class="button button-secondary hbc-save-user">${_("Save")}</button></td>
-					<td class="u-text-small">${u.last_full_at || "—"}</td>
+					<td class="hbc-col-user"><div class="hbc-user-cell"><strong class="hbc-user-name">${u.user}</strong>${badgeSuspended}${badgeOff}<div class="hbc-user-backup-count" title="${_("Full backups kept")}">${backupCount}</div></div></td>
+					<td class="hbc-col-inc">${incr}</td>
+					<td class="hbc-col-check"><input type="checkbox" class="hbc-backups-off" data-was-off="${disabled ? "1" : "0"}" ${disabled ? "checked" : ""} title="${_("All backups off")}"></td>
+					<td class="hbc-col-check"><input type="checkbox" class="hbc-use-default" ${useDef ? "checked" : ""} title="${_("Server default")}"></td>
+					<td class="hbc-col-sched">${schedBlock}</td>
+					<td class="hbc-col-keep"><input class="form-control hbc-user-keep hbc-input-compact" type="number" min="0" max="99" value="${keepVal}" title="${_("Full backups kept")}"></td>
+					<td class="hbc-col-save"><button type="button" class="button button-secondary hbc-save-user hbc-btn-icon" title="${_("Save")}"><i class="fas fa-floppy-disk" aria-hidden="true"></i><span class="hbc-sr-only">${_("Save")}</span></button></td>
+					<td class="hbc-col-last u-text-small">${u.last_full_at || "—"}</td>
 				</tr>`;
 			})
 			.join("");
-		wrap.innerHTML = `<table class="hbc-users-table"><thead><tr>
-			<th>${_("User")}</th><th>BACKUPS</th><th>${_("Incremental")}</th><th>${_("All off")}</th><th>${_("Default")}</th>
-			<th>${_("Type")}</th><th>${_("Hour")}</th><th>${_("Weekday")}</th><th>${_("N days")}</th><th>${_("Keep")}</th><th></th><th>${_("Last full")}</th>
+		wrap.innerHTML = `<table class="hbc-users-table"><colgroup>
+			<col class="hbc-col-user"><col class="hbc-col-inc"><col class="hbc-col-check"><col class="hbc-col-check">
+			<col class="hbc-col-sched"><col class="hbc-col-keep"><col class="hbc-col-save"><col class="hbc-col-last">
+		</colgroup><thead><tr>
+			<th>${_("User")}</th><th>inc</th><th>${_("All off")}</th><th>${_("Server Default")}</th>
+			<th>${_("Schedule")}</th><th>${_("Keep")}</th><th></th><th>${_("Last full")}</th>
 		</tr></thead><tbody>${rows}</tbody></table>`;
-
-		function syncUserScheduleRow(tr) {
-			const useDef = tr.querySelector(".hbc-use-default").checked;
-			const off = tr.querySelector(".hbc-backups-off").checked;
-			const mode = tr.querySelector(".hbc-user-mode").value;
-			tr.querySelector(".hbc-user-mode").disabled = useDef || off;
-			tr.querySelector(".hbc-user-hour").disabled = useDef || off;
-			tr.querySelector(".hbc-user-weekday").disabled = useDef || off || mode !== "weekly";
-			tr.querySelector(".hbc-user-interval").disabled = useDef || off || mode !== "interval";
-		}
-		wrap.querySelectorAll("tbody tr").forEach((tr) => syncUserScheduleRow(tr));
-		wrap.querySelectorAll(".hbc-use-default, .hbc-backups-off, .hbc-user-mode").forEach((el) => {
-			el.addEventListener("change", (ev) => syncUserScheduleRow(ev.target.closest("tr")));
-		});
-		wrap.querySelectorAll(".hbc-save-user").forEach((btn) => {
-			btn.addEventListener("click", () => saveUserPolicy(btn.closest("tr")));
-		});
+		bindUsersTable(wrap);
+		updateSaveAllButtonState();
 	}
 
-	async function saveUserPolicy(tr) {
-		if (!tr) return;
+	async function saveUserPolicy(tr, quiet) {
+		if (!tr) return false;
 		const log = document.getElementById("hbc-users-log");
 		const user = tr.dataset.user;
 		const fd = new FormData();
@@ -311,9 +465,19 @@
 		} else if (tr.querySelector(".hbc-backups-off").dataset.wasOff === "1") {
 			fd.append("backups_disabled", "no");
 		}
+		const rowState = userRowState(tr);
+		let baselineKeep = "";
+		try {
+			baselineKeep = JSON.parse(tr.dataset.rowBaseline || "{}").keep || "";
+		} catch (_e) {
+			baselineKeep = "";
+		}
 		if (!backupsOff) {
 			if (tr.querySelector(".hbc-use-default").checked) {
 				fd.append("use_server_default", "1");
+				if (rowState?.keep && rowState.keep !== baselineKeep) {
+					fd.append("keep_backups", rowState.keep);
+				}
 			} else {
 				fd.append("schedule_mode", tr.querySelector(".hbc-user-mode").value);
 				fd.append("schedule_hour", tr.querySelector(".hbc-user-hour").value);
@@ -323,8 +487,7 @@
 				if (tr.querySelector(".hbc-user-mode").value === "interval") {
 					fd.append("schedule_interval_days", tr.querySelector(".hbc-user-interval").value);
 				}
-				const keep = tr.querySelector(".hbc-user-keep").value.trim();
-				if (keep) fd.append("keep_backups", keep);
+				if (rowState?.keep) fd.append("keep_backups", rowState.keep);
 			}
 		}
 		const incrSel = tr.querySelector(".hbc-user-incr");
@@ -335,12 +498,41 @@
 			body: fd,
 			credentials: "same-origin",
 		}).then((r) => r.json());
-		if (log) {
+		if (!quiet && log) {
 			log.hidden = false;
 			log.textContent = JSON.stringify(j, null, 2);
 			log.classList.toggle("hbc-log--error", !j.ok);
 		}
-		if (j.ok) loadStatus();
+		if (j.ok) {
+			tr.removeAttribute("data-dirty");
+			tr.classList.remove("hbc-users-row--dirty");
+			tr.querySelector(".hbc-backups-off").dataset.wasOff = backupsOff ? "1" : "0";
+			captureUserRowBaseline(tr);
+			if (!quiet) await loadStatus();
+		}
+		return !!j.ok;
+	}
+
+	async function saveAllDirtyUsers() {
+		const wrap = document.getElementById("hbc-users-table");
+		if (!wrap) return;
+		const rows = rowsNeedingSave(wrap, true);
+		if (!rows.length) return;
+		const log = document.getElementById("hbc-users-log");
+		const saveAll = document.getElementById("hbc-save-all-users");
+		if (saveAll) saveAll.disabled = true;
+		const results = [];
+		for (const tr of rows) {
+			const ok = await saveUserPolicy(tr, true);
+			results.push({ user: tr.dataset.user, ok });
+		}
+		if (log) {
+			log.hidden = false;
+			log.textContent = JSON.stringify({ ok: results.every((r) => r.ok), saved: results }, null, 2);
+			log.classList.toggle("hbc-log--error", !results.every((r) => r.ok));
+		}
+		updateSaveAllButtonState();
+		await loadStatus();
 	}
 
 	function renderRemotes(j) {
@@ -526,6 +718,11 @@
 
 	document.getElementById("hbc-remote")?.addEventListener("input", updateRemoteWarn);
 
+	function showUpdateInstallButton(updateAvailable) {
+		const btn = document.getElementById("hbc-install-update-btn");
+		if (btn) btn.hidden = !updateAvailable;
+	}
+
 	document.getElementById("hbc-check-update-btn")?.addEventListener("click", async () => {
 		const log = document.getElementById("hbc-update-result");
 		if (!log) return;
@@ -545,14 +742,47 @@
 			msg +=
 				"\n" +
 				(j.update_available
-					? _("A newer release is available. Re-run install-remote.sh or install.sh on the server to upgrade.")
+					? _("A newer release is available. Use Install update or run install-remote.sh on the server.")
 					: _("You are on the latest release."));
 			log.textContent = msg;
+			showUpdateInstallButton(!!j.update_available);
 		} else {
 			log.classList.add("hbc-log--error");
 			log.textContent = j.error || _("Update check failed") + "\n" + JSON.stringify(j, null, 2);
+			showUpdateInstallButton(false);
 		}
 	});
+
+	document.getElementById("hbc-install-update-btn")?.addEventListener("click", async () => {
+		const log = document.getElementById("hbc-update-result");
+		const confirmMsg =
+			_("Install the latest public GitHub release? Module code and panel assets will be upgraded; saved R2 settings in hestia data are not removed. This may take a few minutes.") +
+			"\n\n" +
+			_("Do not close this page until finished.");
+		if (!confirm(confirmMsg)) return;
+		if (log) {
+			log.hidden = false;
+			log.textContent = _("Installing update…");
+			log.classList.remove("hbc-log--error");
+		}
+		const btn = document.getElementById("hbc-install-update-btn");
+		if (btn) btn.disabled = true;
+		const j = await api("install_update", null, "POST");
+		if (btn) btn.disabled = false;
+		if (j && j.ok) {
+			if (log) {
+				log.textContent =
+					_("Installed version") + ": " + (j.version || "—") + "\n" + (j.message || _("Update installed."));
+			}
+			showUpdateInstallButton(false);
+			loadStatus();
+		} else if (log) {
+			log.classList.add("hbc-log--error");
+			log.textContent = (j && j.error) || _("Install failed") + "\n" + JSON.stringify(j, null, 2);
+		}
+	});
+
+	document.getElementById("hbc-save-all-users")?.addEventListener("click", saveAllDirtyUsers);
 
 	document.getElementById("hbc-test-btn")?.addEventListener("click", async () => {
 		const log = document.getElementById("hbc-test-result");
@@ -709,6 +939,186 @@
 		log.textContent = JSON.stringify(j, null, 2);
 		if (j.ok) loadStatus();
 	});
+
+	function formatRestoreLastFull(last) {
+		if (!last?.name) return `<span class="u-text-small u-muted">${_("None")}</span>`;
+		const when = [last.date, last.time].filter(Boolean).join(" ");
+		return `<code>${last.name}</code>${when ? `<br><span class="u-text-small">${when}</span>` : ""}`;
+	}
+
+	function formatRestoreLastRestic(last) {
+		if (!last?.id) return `<span class="u-text-small u-muted">${_("None")}</span>`;
+		return `<code>${last.id}</code>${last.time ? `<br><span class="u-text-small">${last.time}</span>` : ""}`;
+	}
+
+	function showRestoreUserOverview() {
+		const overview = document.getElementById("hbc-restore-users-wrap");
+		const detail = document.getElementById("hbc-restore-detail");
+		const hiddenUser = document.getElementById("hbc-restore-user");
+		if (overview) overview.hidden = false;
+		if (detail) detail.hidden = true;
+		if (hiddenUser) hiddenUser.value = "";
+	}
+
+	function showRestoreUserDetail(user) {
+		const overview = document.getElementById("hbc-restore-users-wrap");
+		const detail = document.getElementById("hbc-restore-detail");
+		const title = document.getElementById("hbc-restore-detail-title");
+		const hiddenUser = document.getElementById("hbc-restore-user");
+		if (overview) overview.hidden = true;
+		if (detail) detail.hidden = false;
+		if (hiddenUser) hiddenUser.value = user;
+		if (title) title.textContent = user;
+	}
+
+	function renderRestoreUsersOverview(users) {
+		const wrap = document.getElementById("hbc-restore-users-wrap");
+		if (!wrap) return;
+		if (!users?.length) {
+			wrap.innerHTML = `<p class="u-text-small">${_("No users found")}</p>`;
+			return;
+		}
+		const rows = users
+			.map(
+				(u) => `<tr data-user="${u.user}">
+				<td><strong>${u.user}</strong></td>
+				<td class="u-text-small">${formatRestoreLastFull(u.last_full)}</td>
+				<td class="u-text-small">${formatRestoreLastRestic(u.last_restic)}</td>
+				<td><button type="button" class="button button-secondary hbc-restore-view-btn">${_("View backups")}</button></td>
+			</tr>`
+			)
+			.join("");
+		wrap.innerHTML = `<table class="hbc-users-table hbc-restore-users-table"><thead><tr>
+			<th>${_("User")}</th><th>${_("Last full backup")}</th><th>${_("Last incremental snapshot")}</th><th></th>
+		</tr></thead><tbody>${rows}</tbody></table>`;
+		wrap.querySelectorAll(".hbc-restore-view-btn").forEach((btn) => {
+			btn.addEventListener("click", () => {
+				const tr = btn.closest("tr");
+				const user = tr?.dataset.user;
+				if (user) {
+					showRestoreUserDetail(user);
+					loadUserBackupsForRestore(user);
+				}
+			});
+		});
+	}
+
+	async function loadRestoreUsersOverview() {
+		const log = document.getElementById("hbc-restore-log");
+		const wrap = document.getElementById("hbc-restore-users-wrap");
+		showRestoreUserOverview();
+		if (wrap) wrap.innerHTML = `<p class="u-text-small">…</p>`;
+		if (log) {
+			log.hidden = false;
+			log.textContent = "…";
+			log.classList.remove("hbc-log--error");
+		}
+		const j = await api("list_restore_users");
+		if (!j.ok) {
+			if (log) {
+				log.textContent = j.error || JSON.stringify(j, null, 2);
+				log.classList.add("hbc-log--error");
+			}
+			if (wrap) wrap.innerHTML = `<p class="u-text-small">${_("Failed to load users")}</p>`;
+			return;
+		}
+		renderRestoreUsersOverview(j.users || []);
+		if (log) {
+			log.hidden = true;
+			log.textContent = "";
+		}
+	}
+
+	function renderRestoreFullTable(backups) {
+		const wrap = document.getElementById("hbc-restore-full-table");
+		if (!wrap) return;
+		if (!backups?.length) {
+			wrap.innerHTML = `<p class="u-text-small">${_("No full backups")}</p>`;
+			return;
+		}
+		const rows = backups
+			.map(
+				(b) => `<tr data-backup="${b.name}">
+				<td><code>${b.name}</code></td>
+				<td class="u-text-small">${b.date || "—"} ${b.time || ""}</td>
+				<td class="u-text-small">${b.size || "—"}</td>
+			</tr>`
+			)
+			.join("");
+		wrap.innerHTML = `<table class="hbc-users-table hbc-restore-backups-table"><thead><tr>
+			<th>${_("Backup")}</th><th>${_("Date")}</th><th>${_("Size")}</th>
+		</tr></thead><tbody>${rows}</tbody></table>`;
+	}
+
+	function renderRestoreResticTable(snapshots) {
+		const wrap = document.getElementById("hbc-restore-restic-table");
+		if (!wrap) return;
+		if (!snapshots?.length) {
+			wrap.innerHTML = `<p class="u-text-small">${_("No restic snapshots")}</p>`;
+			return;
+		}
+		const rows = snapshots
+			.map(
+				(s) => `<tr data-snapshot="${s.id}">
+				<td><code>${s.id}</code></td>
+				<td class="u-text-small">${s.time || "—"}</td>
+				<td class="u-text-small">${s.size || "—"}</td>
+			</tr>`
+			)
+			.join("");
+		wrap.innerHTML = `<table class="hbc-users-table hbc-restore-backups-table"><thead><tr>
+			<th>${_("Snapshot")}</th><th>${_("Time")}</th><th>${_("Size")}</th>
+		</tr></thead><tbody>${rows}</tbody></table>`;
+	}
+
+	async function loadUserBackupsForRestore(userArg) {
+		const log = document.getElementById("hbc-restore-log");
+		const user = (
+			userArg ||
+			document.getElementById("hbc-restore-user")?.value ||
+			""
+		).trim();
+		if (!user) {
+			if (log) {
+				log.hidden = false;
+				log.textContent = _("Select a user");
+				log.classList.add("hbc-log--error");
+			}
+			return;
+		}
+		if (log) {
+			log.hidden = false;
+			log.textContent = "…";
+			log.classList.remove("hbc-log--error");
+		}
+		const fd = new FormData();
+		fd.append("action", "list_user_backups");
+		fd.append("user", user);
+		const j = await fetch("/backup-center/api.php", {
+			method: "POST",
+			headers: { "X-CSRF-Token": token },
+			body: fd,
+			credentials: "same-origin",
+		}).then((r) => r.json());
+		if (!j.ok) {
+			if (log) {
+				log.textContent = j.error || JSON.stringify(j, null, 2);
+				log.classList.add("hbc-log--error");
+			}
+			return;
+		}
+		renderRestoreFullTable(j.full || []);
+		renderRestoreResticTable(j.restic || []);
+		let msg = _("Loaded") + ": " + (j.full?.length || 0) + " full, " + (j.restic?.length || 0) + " restic";
+		if (j.restic_error) msg += "\n" + j.restic_error;
+		if (log) {
+			log.textContent = msg;
+			log.classList.remove("hbc-log--error");
+		}
+	}
+
+	document.getElementById("hbc-restore-refresh")?.addEventListener("click", loadRestoreUsersOverview);
+	document.getElementById("hbc-restore-back")?.addEventListener("click", showRestoreUserOverview);
 
 	function _(s) {
 		return s;

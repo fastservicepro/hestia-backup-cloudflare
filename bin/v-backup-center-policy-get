@@ -37,8 +37,19 @@ user)
 	override=$(read_user_policy_file "$user")
 	effective=$(effective_user_policy_json "$user")
 	panel=$(user_panel_fields_json "$user")
-	printf '{"ok":true,"user":"%s","override":%s,"effective":%s,"panel":%s}\n' \
+	restic_line=$(find_restic_cron_line)
+	restic_cron_configured="false"
+	[[ -n "$restic_line" ]] && restic_cron_configured="true"
+	restic_schedule=""
+	if [[ "$restic_cron_configured" == "true" ]]; then
+		restic_schedule=$(_restic_cron_schedule_from_crontab 2>/dev/null || true)
+	fi
+	printf '{"ok":true,"user":"%s","override":%s,"effective":%s,"panel":%s' \
 		"$(json_escape "$user")" "$override" "$effective" "$panel"
+	printf ',"restic_cron_configured":%s' "$restic_cron_configured"
+	printf ',"restic_cron_schedule":"%s"' "$(json_escape "${restic_schedule:-}")"
+	printf ',"restic_cron_line":"%s"' "$(json_escape "${restic_line:-}")"
+	printf '}\n'
 	;;
 all)
 	users=$(all_users_status_json)

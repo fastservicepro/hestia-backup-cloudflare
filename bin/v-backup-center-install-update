@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# info: install latest public GitHub release (does not touch hestia data/ R2 JSON)
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+if [[ $# -gt 0 ]]; then
+	die_json 1 "this command accepts no arguments"
+fi
+
+installer="$BC_ROOT/install-remote.sh"
+if [[ ! -x "$installer" ]]; then
+	die_json 2 "install-remote.sh missing under module root"
+fi
+
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+
+if ! bash "$installer" >"$log" 2>&1; then
+	err=$(tail -n 8 "$log" | tr -d '\r' | sed 's/[][a-zA-Z0-9_-]\{20,\}[]/***REDACTED***/g' || true)
+	[[ -z "$err" ]] && err="install-remote.sh failed"
+	die_json 3 "$err"
+fi
+
+installed=$(tr -d '[:space:]' <"$BC_ROOT/VERSION" 2>/dev/null || echo "unknown")
+printf '{"ok":true,"version":"%s","message":"module files upgraded; R2 data directory unchanged"}\n' "$(json_escape "$installed")"
