@@ -1,0 +1,44 @@
+# Build artifacts
+dist/
+*.zip
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Cursor / agents / IDE (must not ship on public GitHub)
+.cursor/
+*.plan.md
+.agent/
+agent-transcripts/
+
+# Editors (local only)
+.idea/
+.vscode/
+*.swp
+*~
+
+# Secrets and local env
+.env
+.env.*
+!.env.example
+*.pem
+credentials.json
+*.credentials.json
+server.env
+*.server.env
+
+# Private server deploy / smoke / investigation (local ops only)
+.deploy_*.py
+.smoke_*.py
+.run_remote_sh.py
+.restic_init_*.py
+.verify_*.py
+.check_rclone_*.py
+.diag_*.py
+.hotfix_*.py
+.fix_*.py
+.investigate_*.py
+
+# Server-specific helper scripts (generic helpers live under scripts/)
+scripts/restic-init-two-users.sh

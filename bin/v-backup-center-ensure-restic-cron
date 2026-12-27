@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# info: ensure hestiaweb cron for stock v-backup-users-restic (server-wide incremental)
+# options: --preset daily_3am | --cron EXPR
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+preset=""
+custom_cron=""
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--preset) preset=$2; shift 2 ;;
+	--cron) custom_cron=$2; shift 2 ;;
+	-h | --help)
+		die_json 2 "usage: --preset daily_3am | --cron \"0 3 * * *\""
+		;;
+	*)
+		die_json 2 "unknown argument"
+		;;
+	esac
+done
+
+schedule=""
+if [[ -n "$preset" ]]; then
+	schedule=$(preset_to_cron "$preset")
+	[[ -n "$schedule" ]] || die_json 2 "unknown preset: $preset"
+elif [[ -n "$custom_cron" ]]; then
+	if ! [[ "$custom_cron" =~ ^[0-9*/,-]+\ +[0-9*/,-]+\ +[0-9*/,-]+\ +[0-9*/,-]+\ +[0-9*/,-]+$ ]]; then
+		die_json 2 "invalid cron expression"
+	fi
+	schedule="$custom_cron"
+	preset="custom"
+else
+	schedule="0 3 * * *"
+	preset="daily_3am"
+fi
+
+if ! id hestiaweb >/dev/null 2>&1; then
+	die_json 3 "hestiaweb user not found"
+fi
+
+ensure_policy_layout
+python3 - "$BC_POLICY_DEFAULT" "$preset" "$schedule" <<'PY'
+import json, os, sys
+path, preset, schedule = sys.argv[1:4]
+data = {}
+if os.path.isfile(path):
+    try:
+        data = json.load(open(path, encoding="utf-8"))
+    except Exception:
+        data = {}
+data["restic_cron_preset"] = preset
+data["restic_cron"] = schedule
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2)
+    f.write("\n")
+PY
+
+ensure_restic_cron "$schedule"
+line=$(find_restic_cron_line)
+backup_incremental=$(hestia_conf_value BACKUP_INCREMENTAL)
+
+printf '{"ok":true,"restic_cron":"%s","preset":"%s","cron_line":"%s","backup_incremental":"%s","note":"Users need BACKUPS_INCREMENTAL=yes in user.conf; configure repo in Server → Incremental"}\n' \
+	"$(json_escape "$schedule")" "$(json_escape "$preset")" "$(json_escape "${line:-}")" \
+	"$(json_escape "${backup_incremental:-}")"

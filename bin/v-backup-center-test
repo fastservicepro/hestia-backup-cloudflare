@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# info: test rclone remote (lsf + tiny upload/delete)
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+ensure_rclone_installed || die_json 3 "rclone not installed"
+
+remote=""
+bucket=""
+prefix=""
+if [[ -f "$BC_DATA/state.json" ]]; then
+	readarray -t cfg < <(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print(d.get("remote",""))
+print(d.get("bucket",""))
+print(d.get("prefix",""))
+' "$BC_DATA/state.json" 2>/dev/null || echo -e "\n\n")
+	remote=${cfg[0]-}
+	bucket=${cfg[1]-}
+	prefix=${cfg[2]-}
+fi
+
+[[ -n "$remote" && -n "$bucket" ]] || die_json 2 "not configured; run configure-rclone first"
+
+target=$(remote_bucket_path "$remote" "$bucket" "$prefix")
+probe=".hestia-backup-center-probe"
+tmpd=$(mktemp -d)
+trap 'rm -rf "$tmpd"' EXIT
+echo "hestia-backup-center $(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$tmpd/$probe"
+
+steps_json='[]'
+append_step() {
+	local name=$1 ok=$2 detail=$3
+	steps_json=$(python3 -c 'import json,sys; s=json.loads(sys.argv[1]); s.append({"step":sys.argv[2],"ok":sys.argv[3]=="true","detail":sys.argv[4]}); print(json.dumps(s))' \
+		"$steps_json" "$name" "$ok" "$detail")
+}
+
+rc=0
+if rclone lsf "$target" --max-depth 1 >/dev/null 2>"$tmpd/err"; then
+	append_step "lsf" true "list OK"
+else
+	append_step "lsf" false "$(head -c 200 "$tmpd/err" | tr '\n' ' ')"
+	rc=1
+fi
+
+up_ok=true
+if ! rclone copyto "$tmpd/$probe" "${target%/}/$probe" 2>"$tmpd/up.err"; then
+	up_ok=false
+	append_step "upload" false "$(head -c 200 "$tmpd/up.err" | tr '\n' ' ')"
+	rc=1
+else
+	append_step "upload" true "probe uploaded"
+fi
+
+if $up_ok; then
+	if rclone deletefile "${target%/}/$probe" 2>"$tmpd/del.err"; then
+		append_step "delete" true "probe removed"
+	else
+		append_step "delete" false "$(head -c 200 "$tmpd/del.err" | tr '\n' ' ')"
+		rc=1
+	fi
+fi
+
+err_msg=""
+if [[ "$rc" -ne 0 ]]; then
+	combined=$(python3 -c 'import json,sys; s=json.loads(sys.argv[1]); print(" ".join((x.get("detail") or "") for x in s))' "$steps_json" 2>/dev/null || true)
+	lsf_ok=$(python3 -c 'import json,sys; s=json.loads(sys.argv[1]); print("true" if any(x.get("step")=="lsf" and x.get("ok") for x in s) else "false")' "$steps_json" 2>/dev/null || echo false)
+	up_fail=$(python3 -c 'import json,sys; s=json.loads(sys.argv[1]); print("true" if any(x.get("step")=="upload" and not x.get("ok") for x in s) else "false")' "$steps_json" 2>/dev/null || echo false)
+	if grep -qiE '403|AccessDenied|access denied|InvalidAccessKeyId' <<<"$combined"; then
+		if [[ "$lsf_ok" == "true" && "$up_fail" == "true" ]]; then
+			err_msg="R2 upload denied (403) but list succeeded — often an rclone ACL stanza (acl=private). Re-save R2 in the panel or run v-backup-center-configure-rclone --repair-host. Also verify the Cloudflare R2 API token has Object Read & Write on this bucket."
+		else
+			err_msg="R2 access denied (403). Check the Cloudflare token (ListObjects, PutObject, DeleteObject), endpoint https://<account_id>.r2.cloudflarestorage.com, and that keys are current."
+		fi
+	fi
+fi
+
+if [[ "$rc" -eq 0 ]]; then
+	printf '{"ok":true,"target":"%s","steps":%s}\n' "$(json_escape "$target")" "$steps_json"
+else
+	printf '{"ok":false,"target":"%s","steps":%s,"error":"%s","code":4}\n' \
+		"$(json_escape "$target")" "$steps_json" "$(json_escape "$err_msg")"
+	exit 4
+fi

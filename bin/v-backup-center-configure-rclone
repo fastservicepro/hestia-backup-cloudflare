@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# info: configure Cloudflare R2 via rclone + Hestia backup host
+# options: [--json-file PATH]  or JSON on stdin
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+json_file=""
+repair_host="false"
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--json-file)
+		json_file=$2
+		shift 2
+		;;
+	--repair-host)
+		repair_host="true"
+		shift
+		;;
+	-h | --help)
+		printf '%s\n' '{"ok":false,"error":"usage: v-backup-center-configure-rclone [--json-file PATH] [--repair-host]","code":2}'
+		exit 2
+		;;
+	*)
+		die_json 2 "unknown argument (use --json-file, --repair-host, or stdin JSON)"
+		;;
+	esac
+done
+
+if [[ "$repair_host" == "true" ]]; then
+	host_ok="false"
+	remote="" bucket="" prefix=""
+	state=$(read_state_json)
+	remote=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("remote",""))' "$state" 2>/dev/null || true)
+	if [[ -n "$remote" ]]; then
+		repair_rclone_stanza_r2 "$remote" || true
+	fi
+	if hestia_repair_rclone_host_from_state; then
+		host_ok="true"
+	fi
+	bucket=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("bucket",""))' "$state" 2>/dev/null || true)
+	prefix=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("prefix",""))' "$state" 2>/dev/null || true)
+	[[ "$host_ok" != "true" ]] && die_json 4 "repair failed (check state.json and rclone remote in ${RCLONE_CONF})"
+	hestia_set_conf BACKUP_SYSTEM rclone >/dev/null 2>&1 || true
+	printf '{"ok":true,"remote":"%s","bucket":"%s","prefix":"%s","backup_host_set":%s,"backup_system":"rclone","repaired":true}' \
+		"$(json_escape "$remote")" "$(json_escape "$bucket")" "$(json_escape "$prefix")" "$host_ok"
+	printf '\n'
+	exit 0
+fi
+
+if [[ -n "$json_file" ]]; then
+	[[ -f "$json_file" ]] || die_json 2 "json file not found"
+	if ! python3 - "$json_file" <<'PY'
+import os, sys
+mode = os.stat(sys.argv[1]).st_mode & 0o777
+if mode & 0o077:
+    sys.exit(1)
+PY
+	then
+		die_json 2 "json file must be mode 0600 (no group/other read)"
+	fi
+else
+	json_file=$(mktemp)
+	chmod 600 "$json_file"
+	trap 'rm -f "$json_file"' EXIT
+	cat >"$json_file"
+fi
+
+parsed=$(python3 - "$json_file" <<'PY'
+import json, sys
+path = sys.argv[1]
+try:
+    with open(path, encoding="utf-8") as f:
+        d = json.load(f)
+except Exception as e:
+    print("ERR:"+str(e))
+    sys.exit(1)
+for k in ("remote","access_key","secret","endpoint","bucket"):
+    if not d.get(k):
+        print("ERR:missing "+k)
+        sys.exit(1)
+print(json.dumps({
+    "remote": d["remote"],
+    "access_key": d["access_key"],
+    "secret": d["secret"],
+    "endpoint": d["endpoint"],
+    "bucket": d["bucket"],
+    "prefix": d.get("prefix") or "",
+}))
+PY
+) || die_json 2 "invalid JSON payload"
+
+if [[ "$parsed" == ERR:* ]]; then
+	die_json 2 "${parsed#ERR:}"
+fi
+
+remote=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["remote"])' "$parsed")
+access_key=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["access_key"])' "$parsed")
+secret=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["secret"])' "$parsed")
+endpoint=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["endpoint"])' "$parsed")
+bucket=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["bucket"])' "$parsed")
+prefix=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["prefix"])' "$parsed")
+
+if ! [[ "$remote" =~ ^[A-Za-z0-9_-]+$ ]]; then
+	die_json 2 "invalid remote name"
+fi
+
+ensure_rclone_installed || die_json 3 "rclone not installed (install via Hestia or apt)"
+
+upserted="false"
+if rclone_stanza_exists "$remote"; then
+	upserted="true"
+fi
+
+write_rclone_stanza "$remote" "$access_key" "$secret" "$endpoint"
+register_module_remote "$remote"
+
+host_ok="false"
+if hestia_add_rclone_host "$remote" "$bucket" "$prefix"; then
+	host_ok="true"
+else
+	log_msg WARN "v-add-backup-host failed; set BACKUP_SYSTEM=rclone manually if needed"
+fi
+
+if hestia_set_conf BACKUP_SYSTEM rclone; then
+	:
+fi
+
+patch=$(mktemp)
+chmod 600 "$patch"
+python3 - "$patch" "$remote" "$bucket" "$prefix" "$endpoint" <<'PY'
+import json, sys
+path, remote, bucket, prefix, endpoint = sys.argv[1:6]
+obj = {
+    "remote": remote,
+    "bucket": bucket,
+    "prefix": prefix,
+    "endpoint": endpoint,
+    "configured_at": __import__("datetime").datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+}
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(obj, f)
+PY
+merge_state_json "$patch"
+rm -f "$patch"
+
+printf '{"ok":true,"remote":"%s","bucket":"%s","prefix":"%s","backup_host_set":%s,"backup_system":"rclone","stanza_upserted":%s}' \
+	"$(json_escape "$remote")" "$(json_escape "$bucket")" "$(json_escape "$prefix")" "$host_ok" "$upserted"
+printf '\n'

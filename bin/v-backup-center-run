@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# info: per-user full backup orchestrator (calls v-backup-user)
+# options: --dry-run | --user NAME (force one user, skip due/lock)
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+dry_run=0
+force_user=""
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--dry-run) dry_run=1; shift ;;
+	--user)
+		force_user=$2
+		shift 2
+		;;
+	-h | --help)
+		die_json 2 "usage: [--dry-run] [--user USER]"
+		;;
+	*)
+		die_json 2 "unknown argument"
+		;;
+	esac
+done
+
+ensure_policy_layout
+
+if [[ -z "$force_user" ]]; then
+	if ! acquire_run_lock; then
+		die_json 9 "orchestrator already running (lock)"
+	fi
+	trap release_run_lock EXIT
+fi
+
+backup_system=$(hestia_conf_value BACKUP_SYSTEM)
+if [[ -z "$backup_system" ]]; then
+	log_msg WARN "BACKUP_SYSTEM empty; skipping run"
+	printf '{"ok":true,"skipped":"no BACKUP_SYSTEM","ran":[],"dry_run":%s}\n' "$([[ $dry_run -eq 1 ]] && echo true || echo false)"
+	exit 0
+fi
+
+declare -a ran=()
+declare -a due=()
+declare -a skipped=()
+
+run_one() {
+	local user=$1
+	local skip_due=${2:-0}
+	if ! user_backups_enabled "$user"; then
+		skipped+=("$user:BACKUPS<=0")
+		return 0
+	fi
+	if [[ "$(user_conf_field "$user" SUSPENDED)" == "yes" ]]; then
+		skipped+=("$user:suspended")
+		return 0
+	fi
+	if [[ "$skip_due" -eq 0 ]] && ! user_full_is_due "$user"; then
+		return 0
+	fi
+	due+=("$user")
+	if [[ "$dry_run" -eq 1 ]]; then
+		return 0
+	fi
+	if hestia_cmd v-backup-user "$user"; then
+		record_user_full_run "$user"
+		ran+=("$user")
+		log_msg INFO "full backup ok: $user"
+	else
+		log_msg ERR "full backup failed: $user"
+		skipped+=("$user:backup_failed")
+	fi
+}
+
+if [[ -n "$force_user" ]]; then
+	if [[ ! -d "${HESTIA_DIR}/data/users/${force_user}" ]]; then
+		die_json 4 "user not found: $force_user"
+	fi
+	run_one "$force_user" 1
+else
+	while IFS= read -r user; do
+		[[ -n "$user" ]] || continue
+		run_one "$user" 0
+	done < <(list_hestia_users)
+fi
+
+_json_array() {
+	local -a arr=("$@")
+	if ((${#arr[@]} == 0)); then
+		echo '[]'
+	else
+		python3 -c 'import json,sys; print(json.dumps(sys.argv[1:]))' "${arr[@]}"
+	fi
+}
+due_json=$(_json_array "${due[@]}")
+ran_json=$(_json_array "${ran[@]}")
+skip_json=$(_json_array "${skipped[@]}")
+
+printf '{"ok":true,"dry_run":%s,"due":%s,"ran":%s,"skipped":%s}\n' \
+	"$([[ $dry_run -eq 1 ]] && echo true || echo false)" \
+	"$due_json" "$ran_json" "$skip_json"

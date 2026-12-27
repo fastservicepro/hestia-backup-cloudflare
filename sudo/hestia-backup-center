@@ -1,0 +1,16 @@
+# hestia-backup-center — panel user may run backup center CLI only
+Defaults:hestiaweb !requiretty
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-status
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-configure-rclone
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-schedule
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-retention
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-test
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-list-prefixes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-remove-remote *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-prefix *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-run*
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-get*
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-ensure-restic-cron*
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-incremental*
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-user-incremental*

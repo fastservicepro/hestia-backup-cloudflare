@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# info: set default full schedule + orchestrator cron (v-backup-center-run)
+# options: --preset NAME | --cron "MIN HOUR DOM MON DOW"
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+preset=""
+custom_cron=""
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--preset) preset=$2; shift 2 ;;
+	--cron) custom_cron=$2; shift 2 ;;
+	-h | --help)
+		die_json 2 "usage: --preset daily_2am | --cron \"0 2 * * *\""
+		;;
+	*)
+		die_json 2 "unknown argument"
+		;;
+	esac
+done
+
+schedule=""
+if [[ -n "$preset" ]]; then
+	schedule=$(preset_to_cron "$preset")
+	[[ -n "$schedule" ]] || die_json 2 "unknown preset: $preset"
+elif [[ -n "$custom_cron" ]]; then
+	if ! [[ "$custom_cron" =~ ^[0-9*/,-]+\ +[0-9*/,-]+\ +[0-9*/,-]+\ +[0-9*/,-]+\ +[0-9*/,-]+$ ]]; then
+		die_json 2 "invalid cron expression"
+	fi
+	schedule="$custom_cron"
+else
+	die_json 2 "provide --preset or --cron"
+fi
+
+if ! id hestiaweb >/dev/null 2>&1; then
+	die_json 3 "hestiaweb user not found"
+fi
+
+ensure_backup_cron "$schedule"
+
+patch=$(mktemp)
+chmod 600 "$patch"
+python3 - "$patch" "$preset" "$schedule" <<'PY'
+import json, sys
+path, preset, schedule = sys.argv[1:4]
+obj = {"schedule_preset": preset or None, "schedule_cron": schedule}
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(obj, f)
+PY
+merge_state_json "$patch"
+rm -f "$patch"
+
+cron_line=$(find_backup_cron_line)
+printf '{"ok":true,"schedule_cron":"%s","preset":"%s","cron_line":"%s"}\n' \
+	"$(json_escape "$schedule")" "$(json_escape "${preset:-}")" "$(json_escape "${cron_line:-}")"

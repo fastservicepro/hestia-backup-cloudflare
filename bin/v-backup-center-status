@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# info: JSON status for backup center
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+backup_system=$(hestia_conf_value BACKUP_SYSTEM)
+backup_host=$(hestia_conf_value BACKUP_HOST)
+backup_path=$(hestia_conf_value BACKUP_PATH)
+rclone_remote=$(hestia_conf_value BACKUP_RCLONE)
+if [[ -z "$backup_host" ]]; then
+	backup_host=$(hestia_type_backup_conf_value rclone HOST)
+fi
+if [[ -z "$backup_path" ]]; then
+	backup_path=$(hestia_type_backup_conf_value rclone BPATH)
+fi
+if [[ -z "$rclone_remote" ]]; then
+	rclone_remote="$backup_host"
+fi
+rclone_backup=$(hestia_rclone_backup_host_json)
+
+state=$(read_state_json)
+retention=$(read_retention_json)
+packages=$(packages_backups_summary)
+
+rclone_ok="false"
+if ensure_rclone_installed; then
+	rclone_ok="true"
+fi
+
+cron_line=$(find_backup_cron_line)
+cron_configured="false"
+[[ -n "$cron_line" ]] && cron_configured="true"
+
+restic_line=$(find_restic_cron_line)
+restic_cron_configured="false"
+[[ -n "$restic_line" ]] && restic_cron_configured="true"
+backup_incremental=$(hestia_conf_value BACKUP_INCREMENTAL)
+restic_config=$(read_restic_conf_json)
+suggested_restic_repo=$(suggest_restic_repo_from_module)
+
+ensure_policy_layout
+migrate_v01_schedule_to_policy
+policy_default=$(read_policy_default)
+policy_users=$(all_users_status_json)
+
+configured_remote=""
+module_remotes='[]'
+if [[ -f "$BC_DATA/state.json" ]]; then
+	configured_remote=$(python3 -c "import json; print(json.load(open('$BC_DATA/state.json')).get('remote',''))" 2>/dev/null || true)
+fi
+module_remotes=$(read_module_remotes_json)
+
+printf '{"ok":true'
+printf ',"backup_system":"%s"' "$(json_escape "${backup_system:-}")"
+printf ',"backup_host":"%s"' "$(json_escape "${backup_host:-}")"
+printf ',"backup_path":"%s"' "$(json_escape "${backup_path:-}")"
+printf ',"hestia_rclone_remote":"%s"' "$(json_escape "${rclone_remote:-}")"
+printf ',"hestia_rclone_backup":%s' "$rclone_backup"
+printf ',"module_remote":"%s"' "$(json_escape "${configured_remote}")"
+printf ',"module_remotes":%s' "$module_remotes"
+printf ',"rclone_installed":%s' "$rclone_ok"
+printf ',"cron_configured":%s' "$cron_configured"
+printf ',"cron_line":"%s"' "$(json_escape "${cron_line:-}")"
+printf ',"restic_cron_configured":%s' "$restic_cron_configured"
+printf ',"restic_cron_line":"%s"' "$(json_escape "${restic_line:-}")"
+printf ',"backup_incremental":"%s"' "$(json_escape "${backup_incremental:-}")"
+printf ',"restic_config":%s' "${restic_config:-null}"
+printf ',"suggested_restic_repo":"%s"' "$(json_escape "${suggested_restic_repo:-}")"
+printf ',"policy_default":%s' "$policy_default"
+printf ',"policy_users":%s' "$policy_users"
+printf ',"state":%s' "$state"
+printf ',"retention":%s' "$retention"
+printf ',"packages":%s' "$packages"
+printf ',"version":"%s"' "$(json_escape "$(cat /usr/local/hestia-backup-center/VERSION 2>/dev/null || echo 0.1.0)")"
+printf '}\n'

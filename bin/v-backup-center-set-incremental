@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# info: enable/disable stock Hestia restic incremental (v-add/delete-backup-host-restic)
+# options: --disable | --repo PATH --snapshots N --keep-daily N --keep-weekly N --keep-monthly N --keep-yearly N
+#          [--use-suggested-repo] [--ensure-cron [--cron-preset daily_3am]]
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+disable=""
+repo=""
+use_suggested=""
+ensure_cron=""
+cron_preset="daily_3am"
+snapshots="7"
+keep_daily="7"
+keep_weekly="4"
+keep_monthly="6"
+keep_yearly="1"
+
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--disable) disable="yes"; shift ;;
+	--repo)
+		repo=$2
+		shift 2
+		;;
+	--use-suggested-repo) use_suggested="yes"; shift ;;
+	--snapshots)
+		snapshots=$2
+		shift 2
+		;;
+	--keep-daily)
+		keep_daily=$2
+		shift 2
+		;;
+	--keep-weekly)
+		keep_weekly=$2
+		shift 2
+		;;
+	--keep-monthly)
+		keep_monthly=$2
+		shift 2
+		;;
+	--keep-yearly)
+		keep_yearly=$2
+		shift 2
+		;;
+	--ensure-cron) ensure_cron="yes"; shift ;;
+	--cron-preset)
+		cron_preset=$2
+		shift 2
+		;;
+	-h | --help)
+		die_json 2 "usage: --disable | --repo PATH [--use-suggested-repo] + keep-* args"
+		;;
+	*)
+		die_json 2 "unknown argument"
+		;;
+	esac
+done
+
+validate_keep_int() {
+	local name=$1
+	local v=$2
+	if [[ "$v" != "-1" ]] && ! [[ "$v" =~ ^[0-9]+$ ]]; then
+		die_json 2 "$name must be -1 or a non-negative integer"
+	fi
+}
+
+if [[ "$disable" == "yes" ]]; then
+	if ! hestia_cmd v-delete-backup-host-restic; then
+		die_json 4 "v-delete-backup-host-restic failed"
+	fi
+	incr=$(hestia_conf_value BACKUP_INCREMENTAL)
+	printf '{"ok":true,"disabled":true,"backup_incremental":"%s","restic_config":null}\n' \
+		"$(json_escape "${incr:-}")"
+	exit 0
+fi
+
+if [[ "$use_suggested" == "yes" ]]; then
+	suggested=$(suggest_restic_repo_from_module)
+	[[ -n "$suggested" ]] || die_json 2 "no suggested repo (configure R2 in Backup Center first)"
+	repo="$suggested"
+fi
+
+[[ -n "$repo" ]] || die_json 2 "repo required (or --use-suggested-repo after R2 setup)"
+
+for pair in "snapshots:$snapshots" "keep_daily:$keep_daily" "keep_weekly:$keep_weekly" \
+	"keep_monthly:$keep_monthly" "keep_yearly:$keep_yearly"; do
+	validate_keep_int "${pair%%:*}" "${pair##*:}"
+done
+
+if ! hestia_cmd v-add-backup-host-restic "$repo" "$snapshots" "$keep_daily" "$keep_weekly" \
+	"$keep_monthly" "$keep_yearly"; then
+	die_json 4 "v-add-backup-host-restic failed (check repo path and rclone access)"
+fi
+
+cron_note=""
+if [[ "$ensure_cron" == "yes" ]]; then
+	schedule=$(preset_to_cron "$cron_preset")
+	[[ -n "$schedule" ]] || schedule="0 3 * * *"
+	ensure_restic_cron "$schedule"
+	cron_note=$(find_restic_cron_line)
+fi
+
+incr=$(hestia_conf_value BACKUP_INCREMENTAL)
+restic_json=$(read_restic_conf_json)
+printf '{"ok":true,"disabled":false,"backup_incremental":"%s","repo":"%s","snapshots":"%s","keep_daily":"%s","keep_weekly":"%s","keep_monthly":"%s","keep_yearly":"%s","restic_config":%s,"restic_cron_line":"%s"}\n' \
+	"$(json_escape "${incr:-}")" \
+	"$(json_escape "$repo")" \
+	"$(json_escape "$snapshots")" \
+	"$(json_escape "$keep_daily")" \
+	"$(json_escape "$keep_weekly")" \
+	"$(json_escape "$keep_monthly")" \
+	"$(json_escape "$keep_yearly")" \
+	"${restic_json:-null}" \
+	"$(json_escape "${cron_note:-}")"

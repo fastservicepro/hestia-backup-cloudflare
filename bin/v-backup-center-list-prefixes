@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# info: list top-level bucket prefixes (folders) via rclone lsf
+# options: [--json-file PATH]  uses state when omitted
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+json_file=""
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--json-file)
+		json_file=$2
+		shift 2
+		;;
+	-h | --help)
+		printf '%s\n' '{"ok":false,"error":"usage: v-backup-center-list-prefixes [--json-file PATH]","code":2}'
+		exit 2
+		;;
+	*)
+		die_json 2 "unknown argument"
+		;;
+	esac
+done
+
+remote="" bucket="" endpoint=""
+
+if [[ -n "$json_file" ]]; then
+	[[ -f "$json_file" ]] || die_json 2 "json file not found"
+	if ! python3 - "$json_file" <<'PY'
+import os, sys
+mode = os.stat(sys.argv[1]).st_mode & 0o777
+if mode & 0o077:
+    sys.exit(1)
+PY
+	then
+		die_json 2 "json file must be mode 0600"
+	fi
+	parsed=$(python3 - "$json_file" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    d = json.load(f)
+for k in ("remote", "access_key", "secret", "endpoint", "bucket"):
+    if not d.get(k):
+        print("ERR:missing "+k)
+        sys.exit(1)
+print(json.dumps({
+    "remote": d["remote"],
+    "access_key": d["access_key"],
+    "secret": d["secret"],
+    "endpoint": d["endpoint"],
+    "bucket": d["bucket"],
+}))
+PY
+) || die_json 2 "invalid JSON payload"
+	if [[ "$parsed" == ERR:* ]]; then
+		die_json 2 "${parsed#ERR:}"
+	fi
+	remote=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["remote"])' "$parsed")
+	access_key=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["access_key"])' "$parsed")
+	secret=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["secret"])' "$parsed")
+	endpoint=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["endpoint"])' "$parsed")
+	bucket=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["bucket"])' "$parsed")
+	if ! [[ "$remote" =~ ^[A-Za-z0-9_-]+$ ]]; then
+		die_json 2 "invalid remote name"
+	fi
+	ensure_rclone_installed || die_json 3 "rclone not installed"
+	write_rclone_stanza "$remote" "$access_key" "$secret" "$endpoint"
+elif [[ -f "$BC_DATA/state.json" ]]; then
+	readarray -t cfg < <(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print(d.get("remote",""))
+print(d.get("bucket",""))
+' "$BC_DATA/state.json" 2>/dev/null || echo -e "\n")
+	remote=${cfg[0]-}
+	bucket=${cfg[1]-}
+else
+	die_json 2 "not configured; pass --json-file or save R2 first"
+fi
+
+[[ -n "$remote" && -n "$bucket" ]] || die_json 2 "remote and bucket required"
+ensure_rclone_installed || die_json 3 "rclone not installed"
+rclone_remote_exists "$remote" || die_json 2 "rclone remote not found: $remote"
+
+target="${remote}:${bucket}"
+tmpd=$(mktemp -d)
+trap 'rm -rf "$tmpd"' EXIT
+
+prefixes_json='[]'
+list_ok=true
+err_detail=""
+if rclone lsf "$target" --dirs-only --max-depth 1 >"$tmpd/lsf.out" 2>"$tmpd/err"; then
+	prefixes_json=$(python3 - "$tmpd/lsf.out" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8", errors="replace") as f:
+    lines = [ln.strip().rstrip("/") for ln in f if ln.strip()]
+print(json.dumps(lines))
+PY
+)
+else
+	list_ok=false
+	err_detail=$(head -c 400 "$tmpd/err" | tr '\n' ' ')
+	prefixes_json='[]'
+fi
+
+if [[ "$list_ok" != true ]]; then
+	msg="rclone lsf failed"
+	if grep -qiE '403|AccessDenied|access denied|InvalidAccessKeyId' "$tmpd/err" 2>/dev/null; then
+		msg="R2 access denied (403). Check the Cloudflare token (read/write on this bucket), endpoint, and keys."
+	fi
+	printf '{"ok":false,"remote":"%s","bucket":"%s","prefixes":%s,"error":"%s","detail":"%s","code":4}\n' \
+		"$(json_escape "$remote")" "$(json_escape "$bucket")" "$prefixes_json" \
+		"$(json_escape "$msg")" "$(json_escape "$err_detail")"
+	exit 4
+fi
+
+printf '{"ok":true,"remote":"%s","bucket":"%s","prefixes":%s}\n' \
+	"$(json_escape "$remote")" "$(json_escape "$bucket")" "$prefixes_json"

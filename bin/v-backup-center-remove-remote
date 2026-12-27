@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# info: remove an rclone remote created by this module only
+# usage: v-backup-center-remove-remote REMOTE_NAME
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+remote="${1:-}"
+if [[ -z "$remote" ]] || [[ "$1" == "-h" ]] || [[ "$1" == "--help" ]]; then
+	printf '%s\n' '{"ok":false,"error":"usage: v-backup-center-remove-remote REMOTE","code":2}'
+	exit 2
+fi
+
+if ! [[ "$remote" =~ ^[A-Za-z0-9_-]+$ ]]; then
+	die_json 2 "invalid remote name"
+fi
+
+module_remote_tracked "$remote" || die_json 2 "remote not managed by hestia-backup-center (refusing to delete unrelated remotes)"
+
+removed_stanza="false"
+if remove_rclone_stanza "$remote"; then
+	removed_stanza="true"
+fi
+
+unregister_module_remote "$remote"
+
+active_cleared="false"
+state_remote=""
+if [[ -f "$BC_DATA/state.json" ]]; then
+	state_remote=$(python3 -c "import json; print(json.load(open('$BC_DATA/state.json')).get('remote',''))" 2>/dev/null || true)
+fi
+
+if [[ "$state_remote" == "$remote" ]]; then
+	clear_module_rclone_state
+	if clear_hestia_rclone_backup_host_if_match "$remote"; then
+		active_cleared="true"
+	fi
+fi
+
+printf '{"ok":true,"remote":"%s","stanza_removed":%s,"active_cleared":%s}\n' \
+	"$(json_escape "$remote")" "$removed_stanza" "$active_cleared"

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# info: read backup policies (default and per-user effective)
+# options: --default | --user USER | --all-effective
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+mode="default"
+user=""
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--default) mode="default"; shift ;;
+	--user)
+		mode="user"
+		user=$2
+		shift 2
+		;;
+	--all-effective) mode="all"; shift ;;
+	-h | --help)
+		die_json 2 "usage: --default | --user USER | --all-effective"
+		;;
+	*)
+		die_json 2 "unknown argument"
+		;;
+	esac
+done
+
+ensure_policy_layout
+
+case "$mode" in
+default)
+	def=$(read_policy_default)
+	printf '{"ok":true,"default":%s}\n' "$def"
+	;;
+user)
+	[[ -n "$user" ]] || die_json 2 "user required"
+	override=$(read_user_policy_file "$user")
+	effective=$(effective_user_policy_json "$user")
+	panel=$(user_panel_fields_json "$user")
+	printf '{"ok":true,"user":"%s","override":%s,"effective":%s,"panel":%s}\n' \
+		"$(json_escape "$user")" "$override" "$effective" "$panel"
+	;;
+all)
+	users=$(all_users_status_json)
+	def=$(read_policy_default)
+	printf '{"ok":true,"default":%s,"users":%s}\n' "$def" "$users"
+	;;
+esac

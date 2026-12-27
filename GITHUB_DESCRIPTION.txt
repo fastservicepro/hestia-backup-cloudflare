@@ -1,0 +1,1 @@
+Hestia CP add-on: Cloudflare R2 wizard, scheduled full backups via orchestrator cron, and restic/incremental helpers — without replacing stock Backups screens.

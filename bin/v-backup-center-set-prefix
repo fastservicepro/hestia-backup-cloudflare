@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# info: set bucket prefix in module state and re-register Hestia backup host
+# usage: v-backup-center-set-prefix PREFIX
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+if [[ $# -lt 1 ]] || [[ "${1:-}" == "-h" ]] || [[ "${1:-}" == "--help" ]]; then
+	printf '%s\n' '{"ok":false,"error":"usage: v-backup-center-set-prefix PREFIX","code":2}'
+	exit 2
+fi
+
+prefix="$1"
+
+[[ -f "$BC_DATA/state.json" ]] || die_json 2 "not configured"
+
+parsed=$(python3 - "$BC_DATA/state.json" "$prefix" <<'PY'
+import json, re, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    d = json.load(f)
+prefix = sys.argv[2].strip().strip("/")
+remote = (d.get("remote") or "").strip()
+bucket = (d.get("bucket") or "").strip()
+if not remote or not bucket:
+    sys.exit(1)
+if prefix and not re.match(r"^[A-Za-z0-9][A-Za-z0-9_./-]*$", prefix):
+    sys.exit(2)
+print(json.dumps({"remote": remote, "bucket": bucket, "prefix": prefix}))
+PY
+) || {
+	st=$?
+	if [[ $st -eq 2 ]]; then
+		die_json 2 "invalid prefix"
+	fi
+	die_json 2 "state missing remote/bucket"
+}
+
+remote=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["remote"])' "$parsed")
+bucket=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["bucket"])' "$parsed")
+prefix=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["prefix"])' "$parsed")
+
+rclone_remote_exists "$remote" || die_json 2 "rclone remote not found"
+
+host_ok="false"
+if hestia_add_rclone_host "$remote" "$bucket" "$prefix"; then
+	host_ok="true"
+fi
+
+patch=$(mktemp)
+chmod 600 "$patch"
+python3 - "$patch" "$prefix" <<'PY'
+import json, sys
+prefix = sys.argv[2]
+with open(sys.argv[1], "w", encoding="utf-8") as f:
+    json.dump({"prefix": prefix}, f)
+PY
+merge_state_json "$patch"
+rm -f "$patch"
+
+printf '{"ok":true,"remote":"%s","bucket":"%s","prefix":"%s","backup_host_set":%s}\n' \
+	"$(json_escape "$remote")" "$(json_escape "$bucket")" "$(json_escape "$prefix")" "$host_ok"

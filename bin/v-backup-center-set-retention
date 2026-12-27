@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# info: set keep_backups count in state + all package BACKUPS=
+# options: N (integer >= 1)
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+n=${1-}
+[[ -n "$n" ]] || die_json 2 "keep_backups count N required"
+if ! [[ "$n" =~ ^[0-9]+$ ]] || [[ "$n" -lt 1 ]]; then
+	die_json 2 "N must be a positive integer"
+fi
+
+write_retention_json "$n"
+update_all_packages_backups "$n"
+
+packages=$(packages_backups_summary)
+printf '{"ok":true,"keep_backups":%s,"packages":%s}\n' "$n" "$packages"

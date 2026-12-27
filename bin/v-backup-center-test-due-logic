@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Self-test user_full_is_due timezone + slot logic (no backups run).
+set -euo pipefail
+
+# shellcheck source=/dev/null
+source /usr/local/hestia-backup-center/lib/common.sh
+# shellcheck source=/dev/null
+source /usr/local/hestia-backup-center/lib/policy.sh
+
+export BC_DATA
+BC_DATA="$(mktemp -d /tmp/hbc-due-test.XXXXXX)"
+export BC_POLICY_DEFAULT="$BC_DATA/policy-default.json"
+export BC_POLICY_USERS="$BC_DATA/users"
+export BC_RUN_STATE="$BC_DATA/run-state.json"
+mkdir -p "$BC_POLICY_USERS"
+printf '%s\n' '{"schedule_preset":"daily_4am","schedule_cron":"0 4 * * *"}' >"$BC_POLICY_DEFAULT"
+printf '%s\n' '{"users":{"dueuser":"2025-06-16T04:05:01+01:00"}}' >"$BC_RUN_STATE"
+
+python3 - <<'PY'
+import sys
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+
+def is_due(cron: str, last_s: str, now: datetime) -> bool:
+    parts = cron.split()
+    if len(parts) != 5:
+        return False
+    minute, hour, dom, month, dow = parts
+    try:
+        hour_i, minute_i = int(hour), int(minute)
+    except ValueError:
+        return False
+    last = None
+    if last_s:
+        try:
+            last = datetime.fromisoformat(last_s.replace("Z", "+00:00"))
+        except Exception:
+            last = None
+        if last is not None:
+            if last.tzinfo is None:
+                last = last.replace(tzinfo=now.tzinfo)
+            else:
+                last = last.astimezone(now.tzinfo)
+    due = False
+    if dom == "*" and month == "*":
+        if dow == "*":
+            slot = now.replace(hour=hour_i, minute=minute_i, second=0, microsecond=0)
+            if now >= slot:
+                due = last is None or last < slot
+        else:
+            try:
+                target_dow = int(dow)
+            except ValueError:
+                target_dow = 0
+            py_dow = 6 if target_dow == 0 else (target_dow - 1) % 7
+            days_back = (now.weekday() - py_dow) % 7
+            slot = (now - timedelta(days=days_back)).replace(
+                hour=hour_i, minute=minute_i, second=0, microsecond=0
+            )
+            if now >= slot:
+                due = last is None or last < slot
+    else:
+        due = last is None or (now - last) >= timedelta(hours=23)
+    return due
+
+
+tz = ZoneInfo("Europe/Rome")
+now = datetime(2025, 6, 17, 5, 0, 0, tzinfo=tz)
+assert is_due("0 4 * * *", "2025-06-16T04:05:01+02:00", now)
+assert not is_due("0 4 * * *", "2025-06-17T04:10:00+02:00", now)
+# Naive local timestamp must compare without TypeError and mark due when last run was before today's slot.
+now3 = datetime(2025, 6, 17, 5, 0, 0, tzinfo=tz)
+assert is_due("0 4 * * *", "2025-06-16T04:05:00", now3)
+assert not is_due("0 4 * * *", "2025-06-17T04:15:00", now3)
+print("python logic ok")
+PY
+
+HEST_SAVE="${HESTIA_DIR:-}"
+export HESTIA_DIR="$BC_DATA/hestia"
+mkdir -p "$HESTIA_DIR/data/users/dueuser"
+echo "SUSPENDED='no'" >"$HESTIA_DIR/data/users/dueuser/user.conf"
+printf '%s\n' '{"users":{"dueuser":"2020-01-01T04:05:01+01:00"}}' >"$BC_RUN_STATE"
+
+hour_now=$(date +%H | sed 's/^0//')
+if [[ "${hour_now:-0}" -ge 4 ]]; then
+	user_full_is_due dueuser || {
+		echo "FAIL user_full_is_due with offset-aware last" >&2
+		rm -rf "$BC_DATA"
+		exit 1
+	}
+fi
+
+rm -rf "$BC_DATA"
+[[ -n "$HEST_SAVE" ]] && export HESTIA_DIR="$HEST_SAVE"
+printf '{"ok":true,"test":"user_full_is_due_timezone"}\n'
