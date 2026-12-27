@@ -5,6 +5,15 @@
 	let lastStatus = null;
 	let savedRemoteName = "r2hestia";
 
+	async function parseApiResponse(response) {
+		const text = await response.text();
+		try {
+			return JSON.parse(text);
+		} catch (e) {
+			return { ok: false, error: text || response.statusText || "Invalid JSON response" };
+		}
+	}
+
 	function api(action, body, method) {
 		method = method || "GET";
 		const url = "/backup-center/api.php?action=" + encodeURIComponent(action);
@@ -16,9 +25,9 @@
 		if (body && method !== "GET") {
 			opts.body = body;
 		} else if (body && method === "GET") {
-			return fetch(url + "&" + new URLSearchParams(body), opts).then((r) => r.json());
+			return fetch(url + "&" + new URLSearchParams(body), opts).then(parseApiResponse);
 		}
-		return fetch(url, opts).then((r) => r.json());
+		return fetch(url, opts).then(parseApiResponse);
 	}
 
 	function showPanel(n) {
@@ -132,6 +141,7 @@
 				<dt>${_("Orchestrator cron")}</dt><dd>${badge(j.cron_configured, _("configured"), _("not set"))}<br><span class="u-text-small">${j.cron_line || ""}</span></dd>
 				<dt>${_("Default full schedule")}</dt><dd>${(j.policy_default && j.policy_default.schedule_cron) || "—"} <span class="u-text-small">(${(j.policy_default && j.policy_default.schedule_preset) || ""})</span></dd>
 				<dt>${_("Full backups kept (packages)")}</dt><dd>${keepBackups}</dd>
+				<dt>${_("Automatic updates")}</dt><dd>${j.auto_update_enabled ? _("On") : _("Off")}</dd>
 			</dl>`;
 		renderResticSummary(j);
 		renderUsersTable(j.policy_users || []);
@@ -580,21 +590,6 @@
 		if (j.ok) loadStatus();
 	}
 
-	function biWarnHtml(en, ru, extra) {
-		const suffix = extra ? " " + extra : "";
-		return (
-			'<span class="hbc-bi">' +
-			'<span class="hbc-bi-en" lang="en">' +
-			en +
-			suffix +
-			"</span>" +
-			'<span class="hbc-bi-ru" lang="ru">' +
-			ru +
-			suffix +
-			"</span></span>"
-		);
-	}
-
 	function updateRemoteWarn() {
 		const warn = document.getElementById("hbc-remote-warn");
 		const inp = document.getElementById("hbc-remote");
@@ -602,14 +597,13 @@
 		const v = inp.value.trim();
 		const prev = savedRemoteName;
 		const enBase = app.dataset.remoteWarnEn || "";
-		const ruBase = app.dataset.remoteWarnRu || "";
 		if (prev && v && v !== prev && (lastStatus?.module_remotes || []).includes(prev)) {
 			warn.hidden = false;
-			warn.className = "u-text-small hbc-bi-hint";
-			warn.innerHTML = biWarnHtml(enBase, ruBase, prev);
+			warn.className = "u-text-small";
+			warn.textContent = (enBase + " " + prev).trim();
 		} else {
 			warn.hidden = true;
-			warn.innerHTML = "";
+			warn.textContent = "";
 		}
 	}
 
@@ -662,7 +656,7 @@
 			log.textContent = _("Folders loaded:") + " " + j.prefixes.length;
 			log.classList.remove("hbc-log--error");
 		} else {
-			log.textContent = j.error || j.error_ru || JSON.stringify(j, null, 2);
+			log.textContent = j.error || JSON.stringify(j, null, 2);
 			log.classList.add("hbc-log--error");
 		}
 	}
@@ -699,6 +693,8 @@
 			updateRemoteWarn();
 			if (j.policy_default) applyScheduleFromPolicy(j.policy_default);
 			if (j.policy_users) renderUsersTable(j.policy_users);
+			const autoSel = document.getElementById("hbc-auto-update");
+			if (autoSel) autoSel.value = j.auto_update_enabled ? "yes" : "no";
 		} catch (e) {
 			if (pre) pre.textContent = String(e);
 		}
@@ -720,7 +716,27 @@
 
 	function showUpdateInstallButton(updateAvailable) {
 		const btn = document.getElementById("hbc-install-update-btn");
-		if (btn) btn.hidden = !updateAvailable;
+		if (!btn) return;
+		btn.hidden = false;
+		btn.classList.toggle("button-secondary", !updateAvailable);
+	}
+
+	async function pollUpdateJob(previousVersion) {
+		for (let i = 0; i < 90; i++) {
+			await new Promise((resolve) => setTimeout(resolve, 4000));
+			try {
+				const st = await api("update_status", null, "POST");
+				const job = (st && st.job) || {};
+				if (job.state === "ok") return st;
+				if (job.state === "error") return { ok: false, error: job.message || _("Install failed") };
+				if (st && st.installed_version && previousVersion && st.installed_version !== previousVersion) {
+					return { ok: true, version: st.installed_version, message: _("Update installed.") };
+				}
+			} catch (e) {
+				/* keep polling while the installer restarts panel files */
+			}
+		}
+		return { ok: false, error: _("Install is still running or the panel timed out. Reload Status and check the version.") };
 	}
 
 	document.getElementById("hbc-check-update-btn")?.addEventListener("click", async () => {
@@ -742,7 +758,7 @@
 			msg +=
 				"\n" +
 				(j.update_available
-					? _("A newer release is available. Use Install update or run install-remote.sh on the server.")
+					? _("A newer release is available. Click Install update.")
 					: _("You are on the latest release."));
 			log.textContent = msg;
 			showUpdateInstallButton(!!j.update_available);
@@ -767,7 +783,16 @@
 		}
 		const btn = document.getElementById("hbc-install-update-btn");
 		if (btn) btn.disabled = true;
-		const j = await api("install_update", null, "POST");
+		const previousVersion = (lastStatus && lastStatus.version) || "";
+		let j = null;
+		try {
+			j = await api("install_update", null, "POST");
+		} catch (e) {
+			j = await pollUpdateJob(previousVersion);
+		}
+		if (j && !j.ok && /timed out|Failed to fetch|NetworkError/i.test(String(j.error || ""))) {
+			j = await pollUpdateJob(previousVersion);
+		}
 		if (btn) btn.disabled = false;
 		if (j && j.ok) {
 			if (log) {
@@ -780,6 +805,32 @@
 			log.classList.add("hbc-log--error");
 			log.textContent = (j && j.error) || _("Install failed") + "\n" + JSON.stringify(j, null, 2);
 		}
+	});
+
+	document.getElementById("hbc-auto-update-form")?.addEventListener("submit", async (ev) => {
+		ev.preventDefault();
+		const log = document.getElementById("hbc-auto-update-log");
+		const sel = document.getElementById("hbc-auto-update");
+		if (log) {
+			log.hidden = false;
+			log.textContent = "…";
+			log.classList.remove("hbc-log--error");
+		}
+		const fd = new FormData();
+		fd.append("action", "auto_update_set");
+		fd.append("enabled", sel && sel.value === "yes" ? "yes" : "no");
+		const j = await api("auto_update_set", fd, "POST");
+		if (log) {
+			if (j && j.ok) {
+				log.textContent = j.enabled
+					? _("Automatic updates are on. A daily check can install a newer GitHub release.")
+					: _("Automatic updates are off. Use Check for updates and Install update.");
+			} else {
+				log.classList.add("hbc-log--error");
+				log.textContent = (j && j.error) || _("Could not save automatic update setting");
+			}
+		}
+		if (j && j.ok) loadStatus();
 	});
 
 	document.getElementById("hbc-save-all-users")?.addEventListener("click", saveAllDirtyUsers);
@@ -799,8 +850,7 @@
 			}
 		} else {
 			log.classList.add("hbc-log--error");
-			let msg = j.error_ru || _("Test failed") + "\n" + JSON.stringify(j, null, 2);
-			log.textContent = msg;
+			log.textContent = j.error || _("Test failed") + "\n" + JSON.stringify(j, null, 2);
 		}
 	});
 

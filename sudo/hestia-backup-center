@@ -4,6 +4,11 @@ Defaults:hestiaweb !requiretty
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-status ""
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-check-update ""
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-install-update ""
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-update-status ""
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-auto-update-get ""
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-auto-update-set --yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-auto-update-set --no
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-auto-update-run ""
 
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-configure-rclone --repair-host
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-configure-rclone --json-file *

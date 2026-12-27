@@ -1,12 +1,12 @@
 # hestia-backup-cloudflare
 
-**Version 0.3.16** (see [`VERSION`](VERSION))
+**Version 0.3.17** (see [`VERSION`](VERSION))
 
 Third-party add-on for [Hestia Control Panel](https://hestiacp.com/). It helps you point Hestia at **Cloudflare R2** (via **rclone**), run **scheduled full user backups** (stock `v-backup-user` tar uploads), manage **incremental restic** settings (stock Hestia CLIs), and restore a user account through Hestia’s own restore queue.
 
 ## What it does
 
-- **Wizard UI** — admin `/backup-center/`, end users `/backup-center/my/` (schedule overrides, incremental toggle, backup list, and restore).
+- **Wizard UI** — admin `/backup-center/`, end users `/backup-center/my/` (schedule overrides, incremental toggle, backup list, and restore). The panel is English only.
 - **R2 / rclone** — writes an rclone stanza, registers `v-add-backup-host`, sets `BACKUP_SYSTEM=rclone`; secrets are not stored in the panel.
 - **Full backups** — hourly `v-backup-center-run` cron (marker `hestia-backup-center`) runs per-user full backups when their policy says they are due (not bulk `v-backup-users`).
 - **Policies** — server default plus per-user JSON under `/usr/local/hestia/data/hestia-backup-center/`. Schedule screens show the calendar fields (daily / weekly / every N days) from the saved policy or the server default. Opening the UI does not rewrite stored policies.
@@ -14,6 +14,7 @@ Third-party add-on for [Hestia Control Panel](https://hestiacp.com/). It helps y
 - **Incremental** — wrappers around `v-add-backup-host-restic` and optional restic cron (marker `hestia-backup-center-restic`).
 - **Backup lists** — full tar names and counts come from stock `v-list-user-backups`, matching the Hestia **Backups** screen.
 - **Restore** — admin **User backups** is list-only. A restore runs only while logged in as that user (or while an admin is in **look** mode for that user) and queues stock `v-schedule-user-restore` / `v-schedule-user-restore-restic`. Restore status is stored and shown per account.
+- **Updates** — admin **Check for updates** and **Install update**. **Automatic updates** default to off.
 
 ## How it fits Hestia
 
@@ -34,23 +35,25 @@ After cloning [hestia-backup-cloudflare](https://github.com/fastservicepro/hesti
 bash /path/to/hestia-backup-cloudflare/install.sh
 ```
 
-`install.sh` installs the module under **`/usr/local/hestia-backup-center`** (fixed path used by Hestia hooks and CLI), plus symlinks, sudoers, web routes, and the Hestia hook. It **does not** configure R2 credentials, retention, schedules, or cron — use **Backup center** in the panel or the `v-backup-center-*` CLI after install.
+`install.sh` installs the module under **`/usr/local/hestia-backup-center`** (fixed path used by Hestia hooks and CLI), plus symlinks, sudoers, web routes, and the Hestia hook. It **does not** configure R2 credentials, retention, schedules, or cron — use **Backup center** in the panel or the `v-backup-center-*` CLI after install. Automatic updates stay off.
 
 Optional one-liner (`install-remote.sh` clones the **latest GitHub Release**, or the newest `v*` tag when no Release exists; it never installs floating `main`):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.16/install-remote.sh | bash
+curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.17/install-remote.sh | bash
 ```
 
-Pin a specific release: `HESTIA_BACKUP_CENTER_REF=v0.3.16 bash install-remote.sh` or `--ref TAG`.
+Pin a specific release: `HESTIA_BACKUP_CENTER_REF=v0.3.17 bash install-remote.sh` or `--ref TAG`.
 
-To upgrade an existing install from the panel, use **Status → Check for updates** / **Install update**, or run as root:
+To upgrade an existing install from the panel, use **Status → Check for updates** and **Install update**, or run as root:
 
 ```bash
 bash /usr/local/hestia-backup-center/install-remote.sh
 ```
 
 That upgrade replaces module files only. It does not rewrite saved R2 settings, retention, or schedules.
+
+A server that is still on a release without the panel **Install update** action needs one SSH run of `install-remote.sh` to reach this version. After that, panel updates work.
 
 ## Uninstall
 
@@ -59,7 +62,7 @@ bash /usr/local/hestia-backup-center/uninstall.sh
 bash /usr/local/hestia-backup-center/uninstall.sh --purge
 ```
 
-Removes module files, symlinks, sudoers, hook block, and menu button. `--purge` also deletes module data and logs. It does **not** remove rclone stanzas, Hestia backup hosts, or cron lines you added outside the module markers — review `crontab -u hestiaweb -l` if needed.
+Removes module files, symlinks, sudoers, hook block, auto-update cron, and menu button. `--purge` also deletes module data and logs. It does **not** remove rclone stanzas, Hestia backup hosts, or cron lines you added outside the module markers — review `crontab -u hestiaweb -l` if needed.
 
 ## Documentation
 

@@ -27,6 +27,13 @@ CMDS=(
 	v-backup-center-set-incremental
 	v-backup-center-set-user-incremental
 	v-backup-center-test-due-logic
+	v-backup-center-check-update
+	v-backup-center-install-update
+	v-backup-center-update-status
+	v-backup-center-auto-update-get
+	v-backup-center-auto-update-set
+	v-backup-center-auto-update-run
+	v-backup-center-run-restic
 	v-backup-center-list-user-backups
 	v-backup-center-list-restore-users
 	v-backup-center-restore-user
@@ -57,6 +64,13 @@ fi
 
 if [[ -x "$DEST/hooks/remove_menu.sh" ]]; then
 	"$DEST/hooks/remove_menu.sh" || true
+fi
+
+if command -v crontab >/dev/null 2>&1; then
+	existing=$(crontab -u hestiaweb -l 2>/dev/null || true)
+	if [[ -n "$existing" ]]; then
+		printf '%s\n' "$existing" | grep -v 'hestia-backup-center-autoupdate' | crontab -u hestiaweb - || true
+	fi
 fi
 
 [[ "$PURGE" -eq 1 ]] && rm -rf /usr/local/hestia/data/hestia-backup-center /var/log/hestia-backup-center

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# info: print auto-update setting (default off)
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+if [[ $# -gt 0 ]]; then
+	die_json 1 "this command accepts no arguments"
+fi
+
+ensure_auto_update_file
+enabled=$(auto_update_enabled)
+cron_line=$(find_auto_update_cron_line)
+cron_configured="false"
+[[ -n "$cron_line" ]] && cron_configured="true"
+job=$(read_update_job_json)
+
+printf '{"ok":true,"enabled":%s,"cron_configured":%s,"cron_line":"%s","job":%s}\n' \
+	"$enabled" "$cron_configured" "$(json_escape "${cron_line:-}")" "$job"

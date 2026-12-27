@@ -1,10 +1,12 @@
 # Administrator guide — hestia-backup-center
 
-Module version for this document: **0.3.16**.
+Module version for this document: **0.3.17**.
 
 Access: Hestia **admin** account, not **look** mode. URL: **`/backup-center/`**. From the backup list: **Backups** → **Backup center**.
 
 The wizard tabs are **Status**, **Cloudflare R2**, **Schedule**, **Retention**, **Users**, and **User backups**. **User backups** lists archives only. Restore from the admin Backup Center is disabled. Restore runs while logged in as that user, through the stock Hestia restore queue.
+
+The panel UI is English only.
 
 ---
 
@@ -62,7 +64,25 @@ There is no Restore button on this admin tab.
 
 ## Updates
 
-**Status → Check for updates** runs `v-backup-center-check-update` against the public GitHub repository. **Install update** runs `install-remote.sh`, which resolves the latest GitHub Release or the newest `v*` tag, never floating `main`. Saved R2 data, retention, and schedules stay in `/usr/local/hestia/data/hestia-backup-center/`.
+On **Status**:
+
+1. **Check for updates** runs `v-backup-center-check-update` against the public GitHub repository.
+2. **Install update** runs `v-backup-center-install-update`, which calls `install-remote.sh`. That installer resolves the latest GitHub Release or the newest `v*` tag, never floating `main`.
+3. **Automatic updates** is **Off** by default. Save **On** only if this server should install a newer GitHub tag by itself. Save **Off** to keep updates manual.
+
+Saved R2 data, retention, and schedules stay in `/usr/local/hestia/data/hestia-backup-center/`. An update replaces module files only.
+
+CLI:
+
+```bash
+sudo /usr/local/hestia/bin/v-backup-center-check-update
+sudo /usr/local/hestia/bin/v-backup-center-install-update
+sudo /usr/local/hestia/bin/v-backup-center-auto-update-get
+sudo /usr/local/hestia/bin/v-backup-center-auto-update-set --no
+sudo /usr/local/hestia/bin/v-backup-center-auto-update-set --yes
+```
+
+A server that is still on a release without **Install update** needs one SSH install of the current tag. After that, panel **Install update** and optional automatic updates work.
 
 ---
 
@@ -85,10 +105,11 @@ There is no Restore button on this admin tab.
   state.json
   retention.json
   run-state.json
+  auto-update.json
   restore-jobs/
 ```
 
-`restore-jobs/<user>.json` holds restore status for that account only.
+`auto-update.json` stores `{"enabled": false}` until an administrator changes it. `restore-jobs/<user>.json` holds restore status for that account only.
 
 ---
 

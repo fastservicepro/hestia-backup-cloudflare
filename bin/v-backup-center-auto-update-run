@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# info: if auto-update is enabled, install a newer GitHub tag/release
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+if [[ $# -gt 0 ]]; then
+	die_json 1 "this command accepts no arguments"
+fi
+
+if [[ "$(auto_update_enabled)" != "true" ]]; then
+	printf '{"ok":true,"skipped":"auto-update disabled"}\n'
+	exit 0
+fi
+
+check_bin="$BC_ROOT/bin/v-backup-center-check-update"
+install_bin="$BC_ROOT/bin/v-backup-center-install-update"
+[[ -x "$check_bin" ]] || die_json 2 "check-update missing"
+[[ -x "$install_bin" ]] || die_json 2 "install-update missing"
+
+check_json=$("$check_bin") || {
+	log_msg ERROR "auto-update check failed"
+	die_json 3 "update check failed"
+}
+
+update_available=$(python3 -c 'import json,sys; print("true" if json.loads(sys.argv[1]).get("update_available") else "false")' "$check_json" 2>/dev/null || echo false)
+if [[ "$update_available" != "true" ]]; then
+	log_msg INFO "auto-update: already on latest release"
+	printf '{"ok":true,"skipped":"already latest","check":%s}\n' "$check_json"
+	exit 0
+fi
+
+log_msg INFO "auto-update: installing newer GitHub release"
+install_json=$("$install_bin") || {
+	log_msg ERROR "auto-update install failed"
+	die_json 4 "install-update failed"
+}
+printf '{"ok":true,"installed":true,"check":%s,"install":%s}\n' "$check_json" "$install_json"

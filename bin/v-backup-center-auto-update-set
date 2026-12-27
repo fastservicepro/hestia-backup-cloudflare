@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# info: enable or disable automatic module updates (default remains off until set)
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+usage() {
+	die_json 1 "usage: v-backup-center-auto-update-set --yes|--no"
+}
+
+flag=""
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--yes) flag="true"; shift ;;
+	--no) flag="false"; shift ;;
+	-h | --help) usage ;;
+	*) usage ;;
+	esac
+done
+
+[[ -n "$flag" ]] || usage
+
+write_auto_update_enabled "$flag"
+sync_auto_update_cron
+enabled=$(auto_update_enabled)
+cron_line=$(find_auto_update_cron_line)
+log_msg INFO "auto-update set enabled=${enabled}"
+printf '{"ok":true,"enabled":%s,"cron_line":"%s","message":"automatic updates %s"}\n' \
+	"$enabled" "$(json_escape "${cron_line:-}")" "$([[ "$enabled" == "true" ]] && echo enabled || echo disabled)"

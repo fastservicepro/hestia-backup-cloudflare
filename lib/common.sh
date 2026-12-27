@@ -63,3 +63,5 @@ source /usr/local/hestia-backup-center/lib/policy.sh 2>/dev/null || \
 	source "$(dirname "${BASH_SOURCE[0]}")/policy.sh"
 source /usr/local/hestia-backup-center/lib/schedule.sh 2>/dev/null || \
 	source "$(dirname "${BASH_SOURCE[0]}")/schedule.sh"
+source /usr/local/hestia-backup-center/lib/auto_update.sh 2>/dev/null || \
+	source "$(dirname "${BASH_SOURCE[0]}")/auto_update.sh"

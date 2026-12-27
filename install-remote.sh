@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-liner installer: clones the latest GitHub Release tag (not floating main).
 #
-#   curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.16/install-remote.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.17/install-remote.sh | bash
 #
 # Optional:
 #   bash install-remote.sh --ref v0.3.2
@@ -119,9 +119,21 @@ if [[ ! -d /usr/local/hestia ]]; then
 	exit 1
 fi
 
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq >/dev/null 2>&1 || true
-apt-get install -y -qq git rclone python3 rsync curl ca-certificates >/dev/null 2>&1 || true
+need_pkgs=()
+for cmd in git rclone python3 rsync curl; do
+	command -v "$cmd" >/dev/null 2>&1 || need_pkgs+=("$cmd")
+done
+if [[ ${#need_pkgs[@]} -gt 0 ]] && command -v apt-get >/dev/null 2>&1; then
+	export DEBIAN_FRONTEND=noninteractive
+	apt-get update -qq >/dev/null 2>&1 || true
+	apt-get install -y -qq git rclone python3 rsync curl ca-certificates >/dev/null 2>&1 || true
+fi
+for cmd in git rclone python3 rsync curl; do
+	if ! command -v "$cmd" >/dev/null 2>&1; then
+		echo "ERROR: required command not found: $cmd" >&2
+		exit 1
+	fi
+done
 
 mkdir -p "$(dirname "$SRC_DIR")"
 if [[ -d "$SRC_DIR/.git" ]]; then
@@ -144,3 +156,6 @@ else
 fi
 
 bash "$SRC_DIR/install.sh"
+installed=$(tr -d '[:space:]' </usr/local/hestia-backup-center/VERSION 2>/dev/null || echo "unknown")
+echo "==> Installed hestia-backup-center ${installed} from ${REF}"
+echo "    Saved R2 settings, retention, and schedules were not rewritten."

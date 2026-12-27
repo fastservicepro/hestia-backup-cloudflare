@@ -9,18 +9,36 @@ if [[ $# -gt 0 ]]; then
 fi
 
 installer="$BC_ROOT/install-remote.sh"
-if [[ ! -x "$installer" ]]; then
+if [[ ! -f "$installer" ]]; then
 	die_json 2 "install-remote.sh missing under module root"
 fi
+chmod 755 "$installer" 2>/dev/null || true
 
-log=$(mktemp)
-trap 'rm -f "$log"' EXIT
+mkdir -p "$BC_DATA" "$BC_LOG_DIR"
+lock="$UPDATE_LOCK"
+if command -v flock >/dev/null 2>&1; then
+	exec 9>"$lock"
+	if ! flock -n 9; then
+		die_json 9 "another update is already running"
+	fi
+elif [[ -f "$lock" ]]; then
+	die_json 9 "another update is already running"
+else
+	echo $$ >"$lock"
+	trap 'rm -f "$lock"' EXIT
+fi
+
+write_update_job "running" "Installing latest GitHub release" ""
+log="$BC_LOG_DIR/install-update.log"
+: >"$log"
 
 if ! bash "$installer" >"$log" 2>&1; then
-	err=$(tail -n 8 "$log" | tr -d '\r' | sed 's/[][a-zA-Z0-9_-]\{20,\}[]/***REDACTED***/g' || true)
+	err=$(tail -n 12 "$log" | tr -d '\r' | sed 's/[][a-zA-Z0-9_-]\{20,\}[]/***REDACTED***/g' || true)
 	[[ -z "$err" ]] && err="install-remote.sh failed"
+	write_update_job "error" "$err" ""
 	die_json 3 "$err"
 fi
 
 installed=$(tr -d '[:space:]' <"$BC_ROOT/VERSION" 2>/dev/null || echo "unknown")
+write_update_job "ok" "module files upgraded; R2 data directory unchanged" "$installed"
 printf '{"ok":true,"version":"%s","message":"module files upgraded; R2 data directory unchanged"}\n' "$(json_escape "$installed")"

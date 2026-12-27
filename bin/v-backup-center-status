@@ -78,4 +78,13 @@ printf ',"state":%s' "$state"
 printf ',"retention":%s' "$retention"
 printf ',"packages":%s' "$packages"
 printf ',"version":"%s"' "$(json_escape "$(cat /usr/local/hestia-backup-center/VERSION 2>/dev/null || echo 0.1.0)")"
+auto_enabled=$(auto_update_enabled)
+auto_cron=$(find_auto_update_cron_line)
+auto_cron_configured="false"
+[[ -n "$auto_cron" ]] && auto_cron_configured="true"
+update_job=$(read_update_job_json)
+printf ',"auto_update_enabled":%s' "$auto_enabled"
+printf ',"auto_update_cron_configured":%s' "$auto_cron_configured"
+printf ',"auto_update_cron_line":"%s"' "$(json_escape "${auto_cron:-}")"
+printf ',"update_job":%s' "$update_job"
 printf '}\n'

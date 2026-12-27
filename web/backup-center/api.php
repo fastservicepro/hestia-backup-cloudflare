@@ -350,7 +350,31 @@ switch ($action) {
 
 	case "install_update":
 		set_time_limit(900);
+		ignore_user_abort(true);
 		[$rc, $raw, $json] = bc_exec("$bin /usr/local/hestia/bin/v-backup-center-install-update");
+		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
+		break;
+
+	case "update_status":
+		[$rc, $raw, $json] = bc_exec("$bin /usr/local/hestia/bin/v-backup-center-update-status");
+		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
+		break;
+
+	case "auto_update_get":
+		[$rc, $raw, $json] = bc_exec("$bin /usr/local/hestia/bin/v-backup-center-auto-update-get");
+		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
+		break;
+
+	case "auto_update_set":
+		$enabled = strtolower(trim($_POST["enabled"] ?? ""));
+		if ($enabled !== "yes" && $enabled !== "no") {
+			echo json_encode(["ok" => false, "error" => "enabled must be yes or no"]);
+			exit();
+		}
+		$flag = $enabled === "yes" ? "--yes" : "--no";
+		[$rc, $raw, $json] = bc_exec(
+			"$bin /usr/local/hestia/bin/v-backup-center-auto-update-set " . $flag
+		);
 		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
 		break;
 

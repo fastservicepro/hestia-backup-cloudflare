@@ -168,36 +168,7 @@
 	margin-bottom: 0.75rem;
 }
 
-.hbc-bi-en,
-.hbc-bi-ru {
-	display: block;
-	margin: 0.2rem 0;
-	line-height: 1.45;
-}
-
-.hbc-bi-en::before,
-.hbc-bi-ru::before {
-	font-size: 0.72rem;
-	font-weight: 700;
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-	opacity: 0.65;
-	margin-right: 0.35rem;
-}
-
-.hbc-bi-en::before {
-	content: "EN";
-}
-
-.hbc-bi-ru::before {
-	content: "RU";
-}
-
-.hbc-bi-hint {
-	margin: 0.35rem 0 0.5rem;
-}
-
-.hbc-bi-box {
+.hbc-setup-guide {
 	margin-bottom: 1rem;
 	padding: 0.85rem 1rem;
 	border: 1px solid var(--color-border, #4a4a52);
@@ -205,28 +176,17 @@
 	background: var(--color-background-raised, #1e1e22);
 }
 
-.hbc-bi-box summary {
+.hbc-setup-guide summary {
 	cursor: pointer;
 	font-weight: 600;
 }
 
-.hbc-form-label .hbc-bi-en,
-.hbc-form-label .hbc-bi-ru {
-	display: inline;
-	margin: 0;
-}
-
-.hbc-form-label .hbc-bi-en::after {
-	content: " · ";
-	opacity: 0.5;
-	font-weight: 400;
-	text-transform: none;
-	letter-spacing: normal;
-}
-
-.hbc-form-label .hbc-bi-en::before,
-.hbc-form-label .hbc-bi-ru::before {
-	display: none;
+.hbc-update-box {
+	margin: 1rem 0;
+	padding: 0.85rem 1rem;
+	border: 1px solid var(--color-border, #4a4a52);
+	border-radius: 6px;
+	background: var(--color-background-raised, #1e1e22);
 }
 
 .hbc-restic-box {

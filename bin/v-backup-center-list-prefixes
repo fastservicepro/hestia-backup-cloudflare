@@ -106,7 +106,7 @@ fi
 if [[ "$list_ok" != true ]]; then
 	msg="rclone lsf failed"
 	if grep -qiE '403|AccessDenied|access denied|InvalidAccessKeyId' "$tmpd/err" 2>/dev/null; then
-		msg="Доступ к R2 отклонён (403). Проверьте IAM-токен Cloudflare: права на чтение/запись bucket, корректный endpoint и ключи."
+		msg="R2 access was denied (403). Check the Cloudflare IAM token for bucket read/write, the endpoint, and the keys."
 	fi
 	printf '{"ok":false,"remote":"%s","bucket":"%s","prefixes":%s,"error":"%s","detail":"%s","code":4}\n' \
 		"$(json_escape "$remote")" "$(json_escape "$bucket")" "$prefixes_json" \

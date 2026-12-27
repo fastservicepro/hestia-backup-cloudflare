@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# info: last panel/cron update job status
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+if [[ $# -gt 0 ]]; then
+	die_json 1 "this command accepts no arguments"
+fi
+
+job=$(read_update_job_json)
+installed=$(tr -d '[:space:]' <"$BC_ROOT/VERSION" 2>/dev/null || echo "unknown")
+printf '{"ok":true,"installed_version":"%s","job":%s}\n' "$(json_escape "$installed")" "$job"

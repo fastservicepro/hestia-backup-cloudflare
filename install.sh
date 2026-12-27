@@ -66,7 +66,7 @@ chmod 700 /usr/local/hestia/data/hestia-backup-center
 chmod 750 /var/log/hestia-backup-center
 find "$DEST/bin" -type f -exec chmod 755 {} \;
 find "$DEST/lib" -type f -exec chmod 644 {} \;
-chmod 755 "$DEST/hooks/"*.sh "$DEST/install.sh" 2>/dev/null || true
+chmod 755 "$DEST/hooks/"*.sh "$DEST/install.sh" "$DEST/install-remote.sh" "$DEST/uninstall.sh" 2>/dev/null || true
 
 CMDS=(
 	v-backup-center-status
@@ -88,6 +88,10 @@ CMDS=(
 	v-backup-center-test-due-logic
 	v-backup-center-check-update
 	v-backup-center-install-update
+	v-backup-center-update-status
+	v-backup-center-auto-update-get
+	v-backup-center-auto-update-set
+	v-backup-center-auto-update-run
 	v-backup-center-list-user-backups
 	v-backup-center-list-restore-users
 	v-backup-center-restore-user
@@ -142,6 +146,15 @@ fi
 
 if [[ -x "$DEST/bin/v-backup-center-policy-get" ]]; then
 	"$DEST/bin/v-backup-center-policy-get" --default >/dev/null 2>&1 || true
+fi
+
+# Auto-update stays off unless an administrator already enabled it.
+# Creating the default file never turns the setting on, and never rewrites R2/retention/schedule.
+if [[ -f "$DEST/lib/common.sh" ]]; then
+	# shellcheck source=/dev/null
+	source "$DEST/lib/common.sh"
+	ensure_auto_update_file
+	sync_auto_update_cron
 fi
 
 echo "$VERSION" >"$DEST/.installed_version"

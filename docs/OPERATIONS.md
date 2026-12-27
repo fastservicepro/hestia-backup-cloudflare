@@ -1,6 +1,6 @@
 # Operations — hestia-backup-center
 
-Module version: **0.3.16**. Paths below are the post-`install.sh` layout on a Hestia server.
+Module version: **0.3.17**. Paths below are the post-`install.sh` layout on a Hestia server.
 
 ---
 
@@ -28,6 +28,18 @@ Typical line:
 
 Installed by `v-backup-center-ensure-restic-cron` or `v-backup-center-set-incremental --ensure-cron`.
 
+### Automatic updates (marker `hestia-backup-center-autoupdate`)
+
+Default: **off**. No cron line is installed until an administrator turns automatic updates on.
+
+When on:
+
+```text
+20 4 * * * sudo /usr/local/hestia/bin/v-backup-center-auto-update-run # hestia-backup-center-autoupdate
+```
+
+The job checks the latest public GitHub Release or newest `v*` tag and installs only when that version is newer. Turning the setting off removes this cron line. The setting lives in `auto-update.json` and does not rewrite R2, retention, or backup schedules.
+
 ### After a Hestia upgrade
 
 `hooks/post_install.sh` restores symlinks and the menu button. If a module-marked cron still has `v-backup-users` and no `v-backup-center-run`, it tries `v-backup-center-set-schedule --preset daily_4am` as a best-effort repair.
@@ -39,6 +51,7 @@ Installed by `v-backup-center-ensure-restic-cron` or `v-backup-center-set-increm
 | Path | Contents |
 |------|----------|
 | `/var/log/hestia-backup-center/backup-center.log` | Module `log_msg` lines |
+| `/var/log/hestia-backup-center/install-update.log` | Last `install-remote.sh` output from panel or auto-update |
 | Hestia logs | Stock `v-backup-user` / restore output |
 
 ---
@@ -62,10 +75,13 @@ If **`BACKUP_SYSTEM`** is empty, the orchestrator exits with `ok:true` and `skip
 sudo /usr/local/hestia/bin/v-backup-center-status
 sudo /usr/local/hestia/bin/v-backup-center-policy-get --all-effective
 sudo /usr/local/hestia/bin/v-backup-center-check-update
+sudo /usr/local/hestia/bin/v-backup-center-auto-update-get
 sudo /usr/local/hestia/bin/v-backup-center-test-due-logic
 ```
 
 `v-backup-center-check-update` compares the installed `VERSION` with the latest public GitHub Release, or the newest `v*` tag when no Release exists.
+
+Panel **Install update** runs `v-backup-center-install-update`. If the HTTP request times out, the panel polls `v-backup-center-update-status` until the job finishes.
 
 ---
 
@@ -107,7 +123,7 @@ Admin Backup Center lists backups and does not start restore.
 
 ## Uninstall leftovers
 
-`uninstall.sh` removes module CLI symlinks listed in the script, sudoers, web links, the hook block, and the module directory. `--purge` also deletes module data and logs. rclone stanzas, Hestia backup hosts, and unmarked cron lines stay until removed by hand.
+`uninstall.sh` removes module CLI symlinks listed in the script, sudoers, web links, the hook block, the auto-update cron line, and the module directory. `--purge` also deletes module data and logs. rclone stanzas, Hestia backup hosts, and unmarked cron lines stay until removed by hand.
 
 ---
 
@@ -116,3 +132,4 @@ Admin Backup Center lists backups and does not start restore.
 - R2 secrets stay in `/root/.config/rclone/rclone.conf` (0600) and in a temporary 0600 file during save.
 - `hestiaweb` may run only the sudoers commands listed for the module.
 - User API is limited to the session login; in look mode it uses the viewed user, matching stock `/list/backup/`. Admin API is admin without look.
+- Automatic updates stay off until an administrator enables them.

@@ -33,6 +33,12 @@ for cmd in \
 	v-backup-center-set-incremental \
 	v-backup-center-set-user-incremental \
 	v-backup-center-test-due-logic \
+	v-backup-center-check-update \
+	v-backup-center-install-update \
+	v-backup-center-update-status \
+	v-backup-center-auto-update-get \
+	v-backup-center-auto-update-set \
+	v-backup-center-auto-update-run \
 	v-backup-center-list-user-backups \
 	v-backup-center-list-restore-users \
 	v-backup-center-restore-user \

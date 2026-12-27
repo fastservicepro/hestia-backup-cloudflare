@@ -1,6 +1,6 @@
 # User guide — hestia-backup-center
 
-Module version: **0.3.16**.
+Module version: **0.3.17**.
 
 ## How to open
 
@@ -50,6 +50,7 @@ Restore status is per user. A job for another account is not shown on your page.
 - Other users, global package retention, server restic repository settings.
 - Starting a backup from this screen. Cron or the administrator starts backups.
 - Raw server JSON.
+- Module updates. Only an administrator can check for updates, install an update, or change automatic updates.
 
 If **`BACKUPS=0`**, the orchestrator does not run automatic full tar backups for the account.
 
