@@ -1,6 +1,6 @@
 # Operations — hestia-backup-center
 
-Module version: **0.3.21**. Paths below are the post-`install.sh` layout on a Hestia server.
+Module version: **0.3.22**. Paths below are the post-`install.sh` layout on a Hestia server.
 
 ---
 
@@ -51,6 +51,7 @@ The job checks the latest public GitHub Release or newest `v*` tag and installs 
 | Path | Contents |
 |------|----------|
 | `/var/log/hestia-backup-center/backup-center.log` | Module `log_msg` lines |
+| `/var/log/hestia-backup-center/backup-now.log` | Output from a **Backup now** run (`v-backup-user`) |
 | `/var/log/hestia-backup-center/install-update.log` | Last `install-remote.sh` output from panel or auto-update |
 | Hestia logs | Stock `v-backup-user` / restore output |
 
@@ -61,9 +62,14 @@ The job checks the latest public GitHub Release or newest `v*` tag and installs 
 ```bash
 sudo /usr/local/hestia/bin/v-backup-center-run --dry-run
 sudo /usr/local/hestia/bin/v-backup-center-run --user LOGIN
+sudo /usr/local/hestia/bin/v-backup-center-backup-now --users LOGIN --yes
+sudo /usr/local/hestia/bin/v-backup-center-backup-now --all --yes
+sudo /usr/local/hestia/bin/v-backup-center-backup-now-status
 ```
 
-A second orchestrator without `--user` returns lock code 9. Lockfile: `/usr/local/hestia/data/hestia-backup-center/.run.lock`.
+**Dry-run orchestrator** stays a preview. **Backup now** is a real sequential run of stock `v-backup-user`. It ignores schedule due time. Selected users are backed up even when **All off** is set, unless Hestia itself refuses the backup.
+
+A second orchestrator without `--user` returns lock code 9. Lockfile: `/usr/local/hestia/data/hestia-backup-center/.run.lock`. **Backup now** uses the same lock so it does not overlap a scheduled full run.
 
 If **`BACKUP_SYSTEM`** is empty, the orchestrator exits with `ok:true` and `skipped:"no BACKUP_SYSTEM"`.
 

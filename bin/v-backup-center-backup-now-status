@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# info: read Backup now job status (JSON)
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+if [[ $# -gt 0 ]]; then
+	die_json 2 "this command accepts no arguments"
+fi
+
+JOB_FILE="${BC_DATA}/backup-now-job.json"
+PID_FILE="${BC_DATA}/backup-now.pid"
+
+python3 - "$JOB_FILE" "$PID_FILE" <<'PY'
+import json, os, sys, time
+
+job_file, pid_file = sys.argv[1:3]
+
+def idle():
+    print(json.dumps({
+        "ok": True,
+        "state": "idle",
+        "message": "",
+        "current_user": "",
+        "users": [],
+    }, ensure_ascii=False))
+    sys.exit(0)
+
+if not os.path.isfile(job_file):
+    idle()
+
+try:
+    with open(job_file, encoding="utf-8") as f:
+        job = json.load(f)
+except Exception:
+    idle()
+
+pid = ""
+if os.path.isfile(pid_file):
+    try:
+        pid = open(pid_file, encoding="utf-8").read().strip()
+    except OSError:
+        pid = ""
+
+alive = False
+if pid.isdigit():
+    try:
+        os.kill(int(pid), 0)
+        alive = True
+    except OSError:
+        alive = False
+
+state = job.get("state") or "idle"
+if state in ("queued", "running") and not alive:
+    now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    job["state"] = "error"
+    job["message"] = "Backup now stopped before it finished"
+    job["updated_at"] = now
+    for row in job.get("users") or []:
+        if row.get("state") in ("queued", "running"):
+            row["state"] = "error"
+            row["message"] = job["message"]
+            row["updated_at"] = now
+    tmp = job_file + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(job, f, ensure_ascii=False)
+        f.write("\n")
+    os.replace(tmp, job_file)
+    try:
+        os.chmod(job_file, 0o640)
+    except OSError:
+        pass
+
+out = {
+    "ok": True,
+    "state": job.get("state") or "idle",
+    "message": job.get("message") or "",
+    "current_user": job.get("current_user") or "",
+    "started_at": job.get("started_at") or "",
+    "updated_at": job.get("updated_at") or "",
+    "users": job.get("users") or [],
+}
+print(json.dumps(out, ensure_ascii=False))
+PY

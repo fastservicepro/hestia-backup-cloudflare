@@ -1,6 +1,6 @@
 # User guide — hestia-backup-center
 
-Module version: **0.3.21**.
+Module version: **0.3.22**.
 
 ## How to open
 

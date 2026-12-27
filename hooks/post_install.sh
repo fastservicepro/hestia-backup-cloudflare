@@ -42,7 +42,9 @@ for cmd in \
 	v-backup-center-list-user-backups \
 	v-backup-center-list-restore-users \
 	v-backup-center-restore-user \
-	v-backup-center-restore-status
+	v-backup-center-restore-status \
+	v-backup-center-backup-now \
+	v-backup-center-backup-now-status
 do
 	[[ -x "$MODULE/bin/$cmd" ]] && ln -sfn "$MODULE/bin/$cmd" "/usr/local/hestia/bin/$cmd"
 done

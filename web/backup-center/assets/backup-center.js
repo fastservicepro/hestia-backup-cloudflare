@@ -4,6 +4,9 @@
 	const token = app.dataset.token || "";
 	let lastStatus = null;
 	let savedRemoteName = "r2hestia";
+	let lastBackupNow = null;
+	let backupNowPollTimer = null;
+	let backupNowRunning = false;
 
 	async function parseApiResponse(response) {
 		const text = await response.text();
@@ -413,6 +416,10 @@
 	function bindUsersTable(wrap) {
 		wrap.querySelectorAll("tbody tr").forEach((tr) => syncUserScheduleRow(tr));
 		wrap.querySelectorAll("tbody input, tbody select").forEach((el) => {
+			if (el.classList.contains("hbc-backup-select")) {
+				el.addEventListener("change", syncSelectAllUsers);
+				return;
+			}
 			const onEdit = () => {
 				const tr = el.closest("tr");
 				syncUserScheduleRow(tr);
@@ -473,6 +480,7 @@
 					</div>
 				</div>`;
 				return `<tr data-user="${u.user}">
+					<td class="hbc-col-pick"><input type="checkbox" class="hbc-backup-select" title="${_("Select for Backup now")}"></td>
 					<td class="hbc-col-user"><div class="hbc-user-cell"><strong class="hbc-user-name">${u.user}</strong>${badgeSuspended}${badgeOff}<div class="hbc-user-backup-count" title="${_("Full backups kept")}">${backupCount}</div></div></td>
 					<td class="hbc-col-inc">${incr}</td>
 					<td class="hbc-col-check"><input type="checkbox" class="hbc-backups-off" data-was-off="${disabled ? "1" : "0"}" ${disabled ? "checked" : ""} title="${_("All backups off")}"></td>
@@ -481,18 +489,193 @@
 					<td class="hbc-col-keep"><input class="form-control hbc-user-keep hbc-input-compact" type="number" min="0" max="99" value="${keepVal}" title="${_("Full backups kept")}"></td>
 					<td class="hbc-col-save"><button type="button" class="button button-secondary hbc-save-user hbc-btn-icon" title="${_("Save")}"><i class="fas fa-floppy-disk" aria-hidden="true"></i><span class="hbc-sr-only">${_("Save")}</span></button></td>
 					<td class="hbc-col-last u-text-small">${u.last_full_at || "—"}</td>
+					<td class="hbc-col-now u-text-small hbc-backup-now-cell">—</td>
 				</tr>`;
 			})
 			.join("");
 		wrap.innerHTML = `<table class="hbc-users-table"><colgroup>
-			<col class="hbc-col-user"><col class="hbc-col-inc"><col class="hbc-col-check"><col class="hbc-col-check">
-			<col class="hbc-col-sched"><col class="hbc-col-keep"><col class="hbc-col-save"><col class="hbc-col-last">
+			<col class="hbc-col-pick"><col class="hbc-col-user"><col class="hbc-col-inc"><col class="hbc-col-check"><col class="hbc-col-check">
+			<col class="hbc-col-sched"><col class="hbc-col-keep"><col class="hbc-col-save"><col class="hbc-col-last"><col class="hbc-col-now">
 		</colgroup><thead><tr>
+			<th class="hbc-col-pick"><input type="checkbox" id="hbc-select-all-header" title="${_("Select all")}"></th>
 			<th>${_("User")}</th><th>inc</th><th>${_("All off")}</th><th>${_("Server Default")}</th>
-			<th>${_("Schedule")}</th><th>${_("Keep")}</th><th></th><th>${_("Last full")}</th>
+			<th>${_("Schedule")}</th><th>${_("Keep")}</th><th></th><th>${_("Last full")}</th><th>${_("Backup now")}</th>
 		</tr></thead><tbody>${rows}</tbody></table>`;
 		bindUsersTable(wrap);
+		bindSelectAllUsers();
+		applyBackupNowToTable(lastBackupNow);
 		updateSaveAllButtonState();
+	}
+
+	function selectedBackupUsers() {
+		const wrap = document.getElementById("hbc-users-table");
+		if (!wrap) return [];
+		return [...wrap.querySelectorAll("tbody .hbc-backup-select:checked")]
+			.map((el) => el.closest("tr")?.dataset.user)
+			.filter(Boolean);
+	}
+
+	function setAllUserChecks(checked) {
+		const wrap = document.getElementById("hbc-users-table");
+		wrap?.querySelectorAll("tbody .hbc-backup-select").forEach((el) => {
+			el.checked = checked;
+		});
+		syncSelectAllUsers();
+	}
+
+	function syncSelectAllUsers() {
+		const wrap = document.getElementById("hbc-users-table");
+		const boxes = wrap ? [...wrap.querySelectorAll("tbody .hbc-backup-select")] : [];
+		const allOn = boxes.length > 0 && boxes.every((el) => el.checked);
+		const someOn = boxes.some((el) => el.checked);
+		["hbc-select-all-users", "hbc-select-all-header"].forEach((id) => {
+			const el = document.getElementById(id);
+			if (!el) return;
+			el.checked = allOn;
+			el.indeterminate = someOn && !allOn;
+		});
+	}
+
+	function bindSelectAllUsers() {
+		const header = document.getElementById("hbc-select-all-header");
+		header?.addEventListener("change", () => setAllUserChecks(header.checked));
+		syncSelectAllUsers();
+	}
+
+	function escapeHtml(value) {
+		return String(value ?? "")
+			.replace(/&/g, "&amp;")
+			.replace(/</g, "&lt;")
+			.replace(/>/g, "&gt;")
+			.replace(/"/g, "&quot;");
+	}
+
+	function backupNowBadge(state) {
+		const label = escapeHtml(state || "—");
+		let cls = "hbc-badge";
+		if (state === "success") cls += " hbc-badge--ok";
+		else if (state === "error") cls += " hbc-badge--err";
+		else if (state === "running" || state === "queued") cls += " hbc-badge--warn";
+		return `<span class="${cls}">${label}</span>`;
+	}
+
+	function applyBackupNowToTable(job) {
+		const wrap = document.getElementById("hbc-users-table");
+		if (!wrap) return;
+		const byUser = {};
+		(job?.users || []).forEach((row) => {
+			if (row?.user) byUser[row.user] = row;
+		});
+		wrap.querySelectorAll("tbody tr").forEach((tr) => {
+			const cell = tr.querySelector(".hbc-backup-now-cell");
+			if (!cell) return;
+			const row = byUser[tr.dataset.user];
+			if (!row) {
+				cell.textContent = "—";
+				return;
+			}
+			cell.innerHTML = backupNowBadge(row.state) + (row.message ? `<div class="u-text-small">${escapeHtml(row.message)}</div>` : "");
+		});
+	}
+
+	function renderBackupNowStatus(job) {
+		const box = document.getElementById("hbc-backup-now-status");
+		if (!box) return;
+		lastBackupNow = job;
+		if (!job || job.state === "idle" || !(job.users || []).length) {
+			box.hidden = true;
+			box.innerHTML = "";
+			applyBackupNowToTable(job);
+			return;
+		}
+		box.hidden = false;
+		box.classList.toggle("is-running", job.state === "queued" || job.state === "running");
+		box.classList.toggle("is-ok", job.state === "done" && !(job.users || []).some((r) => r.state === "error"));
+		box.classList.toggle("is-err", job.state === "error" || (job.users || []).some((r) => r.state === "error"));
+		const items = (job.users || [])
+			.map(
+				(row) =>
+					`<li><strong>${escapeHtml(row.user)}</strong> ${backupNowBadge(row.state)} <span class="u-text-small">${escapeHtml(row.message || "")}</span></li>`
+			)
+			.join("");
+		box.innerHTML = `<strong>${_("Backup now")}</strong> — ${escapeHtml(job.message || job.state)}<ul class="hbc-backup-now-list">${items}</ul>`;
+		applyBackupNowToTable(job);
+	}
+
+	function stopBackupNowPoll() {
+		if (backupNowPollTimer) {
+			clearTimeout(backupNowPollTimer);
+			backupNowPollTimer = null;
+		}
+	}
+
+	async function pollBackupNowStatus() {
+		const btn = document.getElementById("hbc-backup-now");
+		try {
+			const job = await api("backup_now_status", null, "POST");
+			renderBackupNowStatus(job);
+			if (job && (job.state === "queued" || job.state === "running")) {
+				backupNowRunning = true;
+				if (btn) btn.disabled = true;
+				backupNowPollTimer = setTimeout(pollBackupNowStatus, 3000);
+				return;
+			}
+			backupNowRunning = false;
+			if (btn) btn.disabled = false;
+			stopBackupNowPoll();
+			if (job && job.state === "done") await loadStatus();
+		} catch (_e) {
+			backupNowPollTimer = setTimeout(pollBackupNowStatus, 4000);
+		}
+	}
+
+	async function startBackupNow() {
+		const users = selectedBackupUsers();
+		const log = document.getElementById("hbc-users-log");
+		if (!users.length) {
+			if (log) {
+				log.hidden = false;
+				log.classList.add("hbc-log--error");
+				log.textContent = _("Select at least one user, or use Select all.");
+			}
+			return;
+		}
+		const confirmMsg =
+			_("Run a full Hestia backup now for the selected users?") +
+			"\n\n" +
+			users.join(", ") +
+			"\n\n" +
+			_("This uses stock v-backup-user and runs one user after another. It may take a long time.");
+		if (!confirm(confirmMsg)) return;
+		const btn = document.getElementById("hbc-backup-now");
+		if (btn) btn.disabled = true;
+		const fd = new FormData();
+		fd.append("action", "backup_now");
+		const allBoxes = document.querySelectorAll("#hbc-users-table tbody .hbc-backup-select");
+		if (allBoxes.length && users.length === allBoxes.length) {
+			fd.append("all", "1");
+		} else {
+			fd.append("users", users.join(","));
+		}
+		const j = await fetch("/backup-center/api.php", {
+			method: "POST",
+			headers: { "X-CSRF-Token": token },
+			body: fd,
+			credentials: "same-origin",
+		}).then((r) => r.json());
+		if (log) {
+			log.hidden = false;
+			log.textContent = j.ok ? _("Backup now started.") : j.error || JSON.stringify(j, null, 2);
+			log.classList.toggle("hbc-log--error", !j.ok);
+		}
+		if (!j.ok) {
+			if (btn) btn.disabled = false;
+			return;
+		}
+		renderBackupNowStatus(j);
+		backupNowRunning = true;
+		stopBackupNowPoll();
+		pollBackupNowStatus();
 	}
 
 	async function saveUserPolicy(tr, quiet) {
@@ -726,6 +909,23 @@
 			updateRemoteWarn();
 			if (j.policy_default) applyScheduleFromPolicy(j.policy_default);
 			if (j.policy_users) renderUsersTable(j.policy_users);
+			if (!backupNowRunning) {
+				try {
+					const nowJob = await api("backup_now_status", null, "POST");
+					renderBackupNowStatus(nowJob);
+					if (nowJob && (nowJob.state === "queued" || nowJob.state === "running")) {
+						backupNowRunning = true;
+						const btn = document.getElementById("hbc-backup-now");
+						if (btn) btn.disabled = true;
+						stopBackupNowPoll();
+						pollBackupNowStatus();
+					}
+				} catch (_e) {
+					/* status is optional on first paint */
+				}
+			} else {
+				applyBackupNowToTable(lastBackupNow);
+			}
 			const autoSel = document.getElementById("hbc-auto-update");
 			if (autoSel) autoSel.value = j.auto_update_enabled ? "yes" : "no";
 		} catch (e) {
@@ -993,6 +1193,12 @@
 	});
 
 	document.getElementById("hbc-refresh-users")?.addEventListener("click", loadStatus);
+
+	document.getElementById("hbc-select-all-users")?.addEventListener("change", (ev) => {
+		setAllUserChecks(!!ev.currentTarget.checked);
+	});
+
+	document.getElementById("hbc-backup-now")?.addEventListener("click", startBackupNow);
 
 	document.getElementById("hbc-run-dry")?.addEventListener("click", async () => {
 		const log = document.getElementById("hbc-users-log");

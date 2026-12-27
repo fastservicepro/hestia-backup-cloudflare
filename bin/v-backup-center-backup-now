@@ -1,0 +1,366 @@
+#!/usr/bin/env bash
+# info: start a sequential native full backup (v-backup-user) for selected users
+# options: --json-file PATH --yes | --all --yes | --users USER[,USER...] --yes
+#          --worker   (internal; started by this command, not via panel sudo)
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+JOB_FILE="${BC_DATA}/backup-now-job.json"
+PID_FILE="${BC_DATA}/backup-now.pid"
+LOG_FILE="${BC_LOG_DIR}/backup-now.log"
+USER_RE='^[a-z0-9][a-z0-9_-]{0,30}$'
+
+json_file=""
+want_all=0
+users_csv=""
+confirm=""
+worker=0
+
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--json-file)
+		json_file=${2:-}
+		shift 2
+		;;
+	--all)
+		want_all=1
+		shift
+		;;
+	--users)
+		users_csv=${2:-}
+		shift 2
+		;;
+	--yes) confirm="yes"; shift ;;
+	--worker) worker=1; shift ;;
+	-h | --help)
+		die_json 2 "usage: --json-file PATH --yes | --all --yes | --users USER[,USER...] --yes"
+		;;
+	*)
+		die_json 2 "unknown argument"
+		;;
+	esac
+done
+
+write_job_json() {
+	python3 - "$JOB_FILE" "$@" <<'PY'
+import json, os, sys, time
+
+path = sys.argv[1]
+payload = json.loads(sys.argv[2])
+os.makedirs(os.path.dirname(path), exist_ok=True)
+tmp = path + ".tmp"
+payload["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(payload, f, ensure_ascii=False)
+    f.write("\n")
+os.replace(tmp, path)
+os.chmod(path, 0o640)
+PY
+}
+
+read_job_json() {
+	if [[ -f "$JOB_FILE" ]]; then
+		cat "$JOB_FILE"
+	else
+		echo ""
+	fi
+}
+
+job_is_active() {
+	local pid=""
+	if [[ -f "$PID_FILE" ]]; then
+		pid=$(tr -d '[:space:]' <"$PID_FILE" 2>/dev/null || true)
+	fi
+	if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+		return 0
+	fi
+	return 1
+}
+
+valid_user() {
+	local user=$1
+	[[ "$user" =~ $USER_RE ]] || return 1
+	[[ -d "${HESTIA_DIR}/data/users/${user}" ]] || return 1
+	return 0
+}
+
+collect_users() {
+	local -a out=()
+	local user=""
+	if [[ "$want_all" -eq 1 ]]; then
+		while IFS= read -r user; do
+			[[ -n "$user" ]] || continue
+			valid_user "$user" || continue
+			out+=("$user")
+		done < <(list_hestia_users)
+	elif [[ -n "$users_csv" ]]; then
+		IFS=',' read -r -a raw <<<"$users_csv"
+		for user in "${raw[@]}"; do
+			user=$(printf '%s' "$user" | tr -d '[:space:]')
+			[[ -n "$user" ]] || continue
+			if ! valid_user "$user"; then
+				return 2
+			fi
+			out+=("$user")
+		done
+	fi
+	if ((${#out[@]} == 0)); then
+		return 3
+	fi
+	python3 -c 'import sys; seen=set();
+[print(u) for u in sys.argv[1:] if not (u in seen or seen.add(u))]' "${out[@]}"
+}
+
+hestia_backup_error() {
+	local out=$1
+	local msg
+	msg=$(printf '%s\n' "$out" | grep -E '^Error:' | tail -1 | sed 's/^Error:[[:space:]]*//' || true)
+	if [[ -n "$msg" ]]; then
+		printf '%s' "$msg"
+		return
+	fi
+	msg=$(printf '%s\n' "$out" | grep -viE '^$' | tail -1 || true)
+	printf '%s' "${msg:-v-backup-user failed}"
+}
+
+run_worker() {
+	local job users_json
+	job=$(read_job_json)
+	[[ -n "$job" ]] || die_json 2 "backup-now job file missing"
+
+	if ! acquire_run_lock; then
+		python3 - "$JOB_FILE" <<'PY'
+import json, os, sys, time
+path = sys.argv[1]
+job = json.load(open(path, encoding="utf-8"))
+now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+job["state"] = "error"
+job["message"] = "Another full backup run is already in progress"
+job["updated_at"] = now
+for row in job.get("users") or []:
+    if row.get("state") in ("queued", "running"):
+        row["state"] = "error"
+        row["message"] = job["message"]
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(job, f, ensure_ascii=False)
+    f.write("\n")
+os.replace(tmp, path)
+PY
+		rm -f "$PID_FILE"
+		die_json 9 "orchestrator already running (lock)"
+	fi
+	trap 'release_run_lock; rm -f "$PID_FILE"' EXIT
+
+	python3 - "$JOB_FILE" <<'PY'
+import json, os, sys, time
+path = sys.argv[1]
+job = json.load(open(path, encoding="utf-8"))
+now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+job["state"] = "running"
+job["message"] = "Running native full backups sequentially"
+job["started_at"] = job.get("started_at") or now
+job["updated_at"] = now
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(job, f, ensure_ascii=False)
+    f.write("\n")
+os.replace(tmp, path)
+PY
+	users_json=$(python3 -c 'import json,sys; print("\n".join(r["user"] for r in json.load(open(sys.argv[1], encoding="utf-8")).get("users") or []))' "$JOB_FILE")
+
+	local user tmp out rc msg
+	while IFS= read -r user; do
+		[[ -n "$user" ]] || continue
+		python3 - "$JOB_FILE" "$user" "running" "Running v-backup-user" <<'PY'
+import json, os, sys, time
+path, user, state, message = sys.argv[1:5]
+job = json.load(open(path, encoding="utf-8"))
+now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+job["state"] = "running"
+job["current_user"] = user
+job["updated_at"] = now
+for row in job.get("users") or []:
+    if row.get("user") == user:
+        row["state"] = state
+        row["message"] = message
+        row["updated_at"] = now
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(job, f, ensure_ascii=False)
+    f.write("\n")
+os.replace(tmp, path)
+PY
+		log_msg INFO "backup-now start user=$user"
+		tmp=$(mktemp)
+		set +e
+		hestia_cmd v-backup-user "$user" >"$tmp" 2>&1
+		rc=$?
+		set -e
+		out=$(cat "$tmp")
+		rm -f "$tmp"
+		printf '%s\n' "$out" >>"$LOG_FILE"
+		if [[ "$rc" -eq 0 ]]; then
+			record_user_full_run "$user"
+			msg="Full backup finished"
+			python3 - "$JOB_FILE" "$user" "success" "$msg" <<'PY'
+import json, os, sys, time
+path, user, state, message = sys.argv[1:5]
+job = json.load(open(path, encoding="utf-8"))
+now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+job["updated_at"] = now
+for row in job.get("users") or []:
+    if row.get("user") == user:
+        row["state"] = state
+        row["message"] = message
+        row["updated_at"] = now
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(job, f, ensure_ascii=False)
+    f.write("\n")
+os.replace(tmp, path)
+PY
+			log_msg INFO "backup-now ok user=$user"
+		else
+			msg=$(hestia_backup_error "$out")
+			msg=${msg:0:240}
+			python3 - "$JOB_FILE" "$user" "error" "$msg" <<'PY'
+import json, os, sys, time
+path, user, state, message = sys.argv[1:5]
+job = json.load(open(path, encoding="utf-8"))
+now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+job["updated_at"] = now
+for row in job.get("users") or []:
+    if row.get("user") == user:
+        row["state"] = state
+        row["message"] = message
+        row["updated_at"] = now
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(job, f, ensure_ascii=False)
+    f.write("\n")
+os.replace(tmp, path)
+PY
+			log_msg ERR "backup-now failed user=$user"
+		fi
+	done <<<"$users_json"
+
+	python3 - "$JOB_FILE" <<'PY'
+import json, os, sys, time
+path = sys.argv[1]
+job = json.load(open(path, encoding="utf-8"))
+now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+rows = job.get("users") or []
+errors = [r for r in rows if r.get("state") == "error"]
+job["state"] = "done"
+job["current_user"] = ""
+job["ok"] = True
+job["message"] = (
+    "Finished with errors" if errors else "All selected full backups finished"
+)
+job["updated_at"] = now
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(job, f, ensure_ascii=False)
+    f.write("\n")
+os.replace(tmp, path)
+PY
+}
+
+if [[ "$worker" -eq 1 ]]; then
+	if [[ "${SUDO_USER:-}" == "hestiaweb" ]]; then
+		die_json 1 "--worker is not allowed via panel sudo"
+	fi
+	run_worker
+	exit 0
+fi
+
+[[ "$confirm" == "yes" ]] || die_json 2 "pass --yes to confirm"
+
+if [[ -n "$json_file" ]]; then
+	[[ -f "$json_file" ]] || die_json 2 "json file not found"
+	parsed=$(python3 - "$json_file" <<'PY'
+import json, sys
+path = sys.argv[1]
+with open(path, encoding="utf-8") as f:
+    data = json.load(f)
+if data.get("all") is True:
+    print("ALL")
+else:
+    users = data.get("users") or []
+    if not isinstance(users, list):
+        sys.exit(2)
+    print(",".join(str(u).strip() for u in users if str(u).strip()))
+PY
+) || die_json 2 "invalid json file"
+	if [[ "$parsed" == "ALL" ]]; then
+		want_all=1
+		users_csv=""
+	else
+		want_all=0
+		users_csv=$parsed
+	fi
+fi
+
+if [[ "$want_all" -eq 0 && -z "$users_csv" ]]; then
+	die_json 2 "select users or pass --all"
+fi
+
+if job_is_active; then
+	die_json 9 "a Backup now job is already running"
+fi
+
+collect_rc=0
+selected_text=""
+selected_text=$(collect_users) || collect_rc=$?
+if [[ "$collect_rc" -eq 2 ]]; then
+	die_json 2 "invalid or missing user"
+fi
+mapfile -t selected <<<"$selected_text"
+if [[ ${#selected[@]} -eq 0 || -z "${selected[0]:-}" ]]; then
+	die_json 2 "no users selected"
+fi
+
+mkdir -p "$BC_DATA" "$BC_LOG_DIR"
+chmod 700 "$BC_DATA" 2>/dev/null || true
+
+python3 - "$JOB_FILE" "${selected[@]}" <<'PY'
+import json, os, sys, time
+path = sys.argv[1]
+users = sys.argv[2:]
+now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+job = {
+    "ok": True,
+    "state": "queued",
+    "message": "Backup now queued",
+    "current_user": "",
+    "started_at": now,
+    "updated_at": now,
+    "users": [
+        {"user": u, "state": "queued", "message": "Queued", "updated_at": now}
+        for u in users
+    ],
+}
+os.makedirs(os.path.dirname(path), exist_ok=True)
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(job, f, ensure_ascii=False)
+    f.write("\n")
+os.replace(tmp, path)
+os.chmod(path, 0o640)
+PY
+
+: >>"$LOG_FILE"
+worker_bin="$BC_ROOT/bin/v-backup-center-backup-now"
+[[ -x "$worker_bin" ]] || worker_bin="/usr/local/hestia/bin/v-backup-center-backup-now"
+nohup "$worker_bin" --worker </dev/null >>"$LOG_FILE" 2>&1 &
+echo $! >"$PID_FILE"
+chmod 640 "$PID_FILE" 2>/dev/null || true
+
+log_msg INFO "backup-now queued users=${selected[*]}"
+python3 - "$JOB_FILE" <<'PY'
+import json, sys
+job = json.load(open(sys.argv[1], encoding="utf-8"))
+print(json.dumps(job, ensure_ascii=False))
+PY

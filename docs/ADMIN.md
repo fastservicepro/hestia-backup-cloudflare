@@ -1,6 +1,6 @@
 # Administrator guide — hestia-backup-center
 
-Module version for this document: **0.3.21**.
+Module version for this document: **0.3.22**.
 
 Access: Hestia **admin** account, not **look** mode. URL: **`/backup-center/`**. From the backup list: **Backups** → **Backup center**.
 
@@ -103,10 +103,13 @@ A server on 0.3.16 or 0.3.17 needs one SSH install of the current tag with the G
 
 **Users** is the first admin tab.
 
-- Table: user, **BACKUPS**, **Incremental**, server-default flag, schedule, keep, **Last full**.
+- Table: select, user, **BACKUPS**, **Incremental**, server-default flag, schedule, keep, **Last full**, **Backup now** status.
+- **Select all** and per-user checkboxes choose who to back up.
+- **Backup now** asks for confirmation, then runs stock `v-backup-user LOGIN` for each selected user, one after another. Schedule and due time are ignored. A user with **All off** can still be backed up when selected. Status per user is queued, running, success, or error.
 - **Save** → `v-backup-center-policy-set`.
-- **Dry-run orchestrator** → `v-backup-center-run --dry-run`.
+- **Dry-run orchestrator** → `v-backup-center-run --dry-run` (preview only; it does not start backups).
 - Force one full backup (root CLI): `v-backup-center-run --user USERNAME`.
+- Panel **Backup now** → `v-backup-center-backup-now --json-file PATH --yes`, then `v-backup-center-backup-now-status`.
 
 ---
 
@@ -122,9 +125,10 @@ A server on 0.3.16 or 0.3.17 needs one SSH install of the current tag with the G
   run-state.json
   auto-update.json
   restore-jobs/
+  backup-now-job.json
 ```
 
-`auto-update.json` stores `{"enabled": false}` until an administrator changes it. `restore-jobs/<user>.json` holds restore status for that account only.
+`auto-update.json` stores `{"enabled": false}` until an administrator changes it. `restore-jobs/<user>.json` holds restore status for that account only. `backup-now-job.json` holds the latest **Backup now** job and per-user status.
 
 ---
 

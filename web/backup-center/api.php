@@ -343,6 +343,49 @@ switch ($action) {
 		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
 		break;
 
+	case "backup_now":
+		$all = !empty($_POST["all"]);
+		$users = [];
+		if (!$all) {
+			$rawUsers = $_POST["users"] ?? "";
+			if (is_array($rawUsers)) {
+				$parts = $rawUsers;
+			} else {
+				$parts = preg_split("/[,\s]+/", (string) $rawUsers) ?: [];
+			}
+			foreach ($parts as $part) {
+				$user = trim((string) $part);
+				if ($user === "") {
+					continue;
+				}
+				if (!preg_match('/^[a-z0-9][a-z0-9_-]{0,30}$/i', $user)) {
+					echo json_encode(["ok" => false, "error" => "invalid user"]);
+					exit();
+				}
+				$users[] = $user;
+			}
+			$users = array_values(array_unique($users));
+			if ($users === []) {
+				echo json_encode(["ok" => false, "error" => "select at least one user"]);
+				exit();
+			}
+		}
+		$payload = $all ? ["all" => true] : ["users" => $users];
+		$tmp = tempnam("/tmp", "hbcbak");
+		file_put_contents($tmp, json_encode($payload, JSON_UNESCAPED_SLASHES));
+		chmod($tmp, 0600);
+		[$rc, $raw, $json] = bc_exec(
+			"$bin /usr/local/hestia/bin/v-backup-center-backup-now --json-file " . escapeshellarg($tmp) . " --yes"
+		);
+		@unlink($tmp);
+		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
+		break;
+
+	case "backup_now_status":
+		[$rc, $raw, $json] = bc_exec("$bin /usr/local/hestia/bin/v-backup-center-backup-now-status");
+		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
+		break;
+
 	case "check_update":
 		[$rc, $raw, $json] = bc_exec("$bin /usr/local/hestia/bin/v-backup-center-check-update");
 		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);

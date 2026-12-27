@@ -34,6 +34,7 @@
 		<section class="hbc-panel is-active" data-panel="users">
 			<h1 class="u-mb10"><i class="fas fa-users icon-green"></i> <?= _("Per-user full backups") ?></h1>
 			<p class="u-mb10 u-text-small"><?= _("Per-user full schedule + BACKUPS_INCREMENTAL toggle. Incremental cron is server-wide (Status tab).") ?></p>
+			<p class="u-mb10 u-text-small"><?= _("Backup now runs a stock Hestia full tar (v-backup-user) for the selected users, one after another. Schedule and due time are ignored. Dry-run orchestrator stays a preview only.") ?></p>
 			<div class="hbc-actions u-mb15">
 				<button type="button" class="button button-secondary" id="hbc-refresh-users">
 					<i class="fas fa-rotate"></i> <?= _("Refresh users") ?>
@@ -44,8 +45,15 @@
 				<button type="button" class="button button-secondary" id="hbc-run-dry">
 					<i class="fas fa-eye"></i> <?= _("Dry-run orchestrator") ?>
 				</button>
+				<label class="hbc-select-all u-text-small">
+					<input type="checkbox" id="hbc-select-all-users"> <?= _("Select all") ?>
+				</label>
+				<button type="button" class="button" id="hbc-backup-now">
+					<i class="fas fa-box-archive"></i> <?= _("Backup now") ?>
+				</button>
 			</div>
 			<div class="hbc-users-wrap" id="hbc-users-table">…</div>
+			<div class="hbc-backup-now-status" id="hbc-backup-now-status" hidden></div>
 			<pre class="hbc-log" id="hbc-users-log" hidden></pre>
 		</section>
 

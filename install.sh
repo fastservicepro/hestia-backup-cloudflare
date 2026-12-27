@@ -96,6 +96,8 @@ CMDS=(
 	v-backup-center-list-restore-users
 	v-backup-center-restore-user
 	v-backup-center-restore-status
+	v-backup-center-backup-now
+	v-backup-center-backup-now-status
 )
 for cmd in "${CMDS[@]}"; do
 	ln -sfn "$DEST/bin/$cmd" "/usr/local/hestia/bin/$cmd"

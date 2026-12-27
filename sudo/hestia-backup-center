@@ -110,3 +110,6 @@ hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-restore-use
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-restore-user --user * --restic * --yes-restore
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-restore-status --user *
 
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-backup-now --json-file * --yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-backup-now-status ""
+
