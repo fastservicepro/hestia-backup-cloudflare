@@ -97,9 +97,10 @@ switch ($action) {
 			echo json_encode(["ok" => false, "error" => "backups_incremental must be yes or no"]);
 			exit();
 		}
+		$flag = $incr === "yes" ? "--yes" : "--no";
 		[$rc, $raw, $json] = bc_user_exec(
 			"$bin /usr/local/hestia/bin/v-backup-center-set-user-incremental --user "
-				. escapeshellarg($panel_user) . " " . escapeshellarg($incr)
+				. escapeshellarg($panel_user) . " " . $flag
 		);
 		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
 		break;

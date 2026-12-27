@@ -1,6 +1,6 @@
 # hestia-backup-cloudflare
 
-**Version 0.3.0** (see [`VERSION`](VERSION))
+**Version 0.3.1** (see [`VERSION`](VERSION))
 
 Third-party add-on for [Hestia Control Panel](https://hestiacp.com/). It helps you point Hestia at **Cloudflare R2** (via **rclone**), run **scheduled full user backups** (stock `v-backup-user` tar uploads), and manage **incremental restic** settings (stock Hestia CLIs).
 
@@ -32,12 +32,13 @@ bash /path/to/hestia-backup-cloudflare/install.sh
 
 `install.sh` installs the module under **`/usr/local/hestia-backup-center`** (fixed path used by Hestia hooks and CLI), plus symlinks, sudoers, web routes, and the Hestia hook. It **does not** configure R2 credentials, retention, schedules, or cron — use **Backup center** in the panel or the `v-backup-center-*` CLI after install.
 
-Optional one-liner (after the repo is public):
+Optional one-liner (pinned to a release tag):
 
 ```bash
-export HESTIA_BACKUP_CENTER_REPO=https://github.com/fastservicepro/hestia-backup-cloudflare.git
-curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/main/install-remote.sh | bash
+curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.1/install-remote.sh | bash
 ```
+
+To install another release: `HESTIA_BACKUP_CENTER_REF=v0.3.1 bash install-remote.sh` after downloading the script, or pass `--ref TAG`.
 
 ## Uninstall
 

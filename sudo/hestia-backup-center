@@ -1,16 +1,90 @@
-# hestia-backup-center — panel user may run backup center CLI only
+# hestia-backup-center — panel (hestiaweb) may run only CLI invocations used by api.php / user-api.php + orchestrator cron
 Defaults:hestiaweb !requiretty
+
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-status
-hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-configure-rclone
-hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-schedule
-hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-retention
+
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-configure-rclone --repair-host
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-configure-rclone --json-file *
+
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-schedule --preset daily_2am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-schedule --preset daily_3am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-schedule --preset daily_4am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-schedule --preset weekly_sun_2am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-schedule --preset weekly_sun_3am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-schedule --cron *
+
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-retention *
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-test
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-list-prefixes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-list-prefixes --json-file *
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-remove-remote *
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-prefix *
-hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-run*
-hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-get*
-hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set *
-hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-ensure-restic-cron*
-hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-incremental*
-hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-user-incremental*
+
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-run
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-run --dry-run
+
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-get --all-effective
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-get --user *
+
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --default --preset daily_2am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --default --preset daily_3am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --default --preset daily_4am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --default --preset weekly_sun_2am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --default --preset weekly_sun_3am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --default --cron *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_2am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_2am, --keep-backups *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_2am, --incremental yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_2am, --incremental no
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_2am, --keep-backups *, --incremental yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_2am, --keep-backups *, --incremental no
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_3am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_3am, --keep-backups *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_3am, --incremental yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_3am, --incremental no
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_3am, --keep-backups *, --incremental yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_3am, --keep-backups *, --incremental no
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_4am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_4am, --keep-backups *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_4am, --incremental yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_4am, --incremental no
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_4am, --keep-backups *, --incremental yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset daily_4am, --keep-backups *, --incremental no
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset weekly_sun_2am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset weekly_sun_2am, --keep-backups *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset weekly_sun_2am, --incremental yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset weekly_sun_2am, --incremental no
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset weekly_sun_2am, --keep-backups *, --incremental yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset weekly_sun_2am, --keep-backups *, --incremental no
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset weekly_sun_3am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset weekly_sun_3am, --keep-backups *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset weekly_sun_3am, --incremental yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset weekly_sun_3am, --incremental no
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset weekly_sun_3am, --keep-backups *, --incremental yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --preset weekly_sun_3am, --keep-backups *, --incremental no
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --use-server-default
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --use-server-default, --incremental yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --use-server-default, --incremental no
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --cron *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --cron *, --keep-backups *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --cron *, --incremental yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --cron *, --incremental no
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --cron *, --keep-backups *, --incremental yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user *, --cron *, --keep-backups *, --incremental no
+
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-ensure-restic-cron --preset daily_2am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-ensure-restic-cron --preset daily_3am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-ensure-restic-cron --preset daily_4am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-ensure-restic-cron --preset weekly_sun_2am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-ensure-restic-cron --preset weekly_sun_3am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-ensure-restic-cron --cron *
+
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-incremental --disable
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-incremental --use-suggested-repo, --snapshots *, --keep-daily *, --keep-weekly *, --keep-monthly *, --keep-yearly *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-incremental --use-suggested-repo, --snapshots *, --keep-daily *, --keep-weekly *, --keep-monthly *, --keep-yearly *, --ensure-cron, --cron-preset daily_3am
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-incremental --repo *, --snapshots *, --keep-daily *, --keep-weekly *, --keep-monthly *, --keep-yearly *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-incremental --repo *, --snapshots *, --keep-daily *, --keep-weekly *, --keep-monthly *, --keep-yearly *, --ensure-cron, --cron-preset daily_3am
+
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-user-incremental --user *, --yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-user-incremental --user *, --no
+

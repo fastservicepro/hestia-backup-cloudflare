@@ -92,9 +92,6 @@ done
 
 SUDOERS=/etc/sudoers.d/hestia-backup-center
 cp "$DEST/sudo/hestia-backup-center" "$SUDOERS"
-if id www-data >/dev/null 2>&1; then
-	sed -i 's/^hestiaweb ALL=/hestiaweb,www-data ALL=/' "$SUDOERS" || true
-fi
 chmod 440 "$SUDOERS"
 visudo -cf "$SUDOERS" >/dev/null
 

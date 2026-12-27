@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# One-liner installer (set HESTIA_BACKUP_CENTER_REPO when published).
+# One-liner installer (pin a release tag; do not use floating main).
 #
-#   curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/main/install-remote.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.1/install-remote.sh | bash
 #
 # Optional:
-#   bash install-remote.sh --ref v0.1.0
+#   bash install-remote.sh --ref v0.3.1
 set -euo pipefail
 
 if [[ $(id -u) -ne 0 ]]; then
@@ -13,7 +13,7 @@ if [[ $(id -u) -ne 0 ]]; then
 fi
 
 REPO_URL="${HESTIA_BACKUP_CENTER_REPO:-https://github.com/fastservicepro/hestia-backup-cloudflare.git}"
-REF="${HESTIA_BACKUP_CENTER_REF:-main}"
+REF="${HESTIA_BACKUP_CENTER_REF:-v0.3.1}"
 SRC_DIR="${HESTIA_BACKUP_CENTER_SRC:-/usr/local/src/hestia-backup-cloudflare}"
 
 while [[ $# -gt 0 ]]; do
@@ -22,7 +22,7 @@ while [[ $# -gt 0 ]]; do
 	--ref) REF=$2; shift 2 ;;
 	--src) SRC_DIR=$2; shift 2 ;;
 	-h | --help)
-		echo "Usage: $0 [--repo URL] [--ref BRANCH|TAG] [--src DIR]"
+		echo "Usage: $0 [--repo URL] [--ref TAG] [--src DIR]"
 		exit 0
 		;;
 	*)
