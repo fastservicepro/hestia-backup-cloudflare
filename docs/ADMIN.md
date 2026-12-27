@@ -1,6 +1,6 @@
 # Administrator guide — hestia-backup-center
 
-Module version for this document: **0.3.22**.
+Module version for this document: **0.3.23**.
 
 Access: Hestia **admin** account, not **look** mode. URL: **`/backup-center/`**. From the backup list: **Backups** → **Backup center**.
 
@@ -109,7 +109,7 @@ A server on 0.3.16 or 0.3.17 needs one SSH install of the current tag with the G
 - **Save** → `v-backup-center-policy-set`.
 - **Dry-run orchestrator** → `v-backup-center-run --dry-run` (preview only; it does not start backups).
 - Force one full backup (root CLI): `v-backup-center-run --user USERNAME`.
-- Panel **Backup now** → `v-backup-center-backup-now --json-file PATH --yes`, then `v-backup-center-backup-now-status`.
+- Panel **Backup now** → `v-backup-center-backup-now --json-file PATH --yes`, then `v-backup-center-backup-now-status`. The starter clears the panel `sudo` identity and detaches the worker so the sequential `v-backup-user` run continues after the HTTP request ends.
 
 ---
 
