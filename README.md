@@ -35,7 +35,7 @@ bash /path/to/hestia-backup-cloudflare/install.sh
 Optional one-liner (`install-remote.sh` clones the **latest GitHub Release** tag, not `main`):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.2/install-remote.sh | bash
+curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.3/install-remote.sh | bash
 ```
 
 Pin a specific release: `HESTIA_BACKUP_CENTER_REF=v0.3.1 bash install-remote.sh` or `--ref TAG`.

@@ -5,6 +5,39 @@ hestia_bc_github_repo_slug() {
 	printf '%s' "${HESTIA_BACKUP_CENTER_GITHUB_REPO:-fastservicepro/hestia-backup-cloudflare}"
 }
 
+# Newest v* semver tag from the tags API (not main; used when there is no GitHub Release).
+fetch_newest_version_tag_from_github() {
+	local slug api tmp code tag
+	slug=$1
+	api="https://api.github.com/repos/${slug}/tags?per_page=100"
+	tmp=$(mktemp)
+	code=$(curl -sS -o "$tmp" -w '%{http_code}' \
+		-H 'Accept: application/vnd.github+json' \
+		-H 'User-Agent: hestia-backup-center' \
+		"$api" 2>/dev/null) || code="000"
+	if [[ "$code" == "200" ]]; then
+		tag=$(python3 -c '
+import json, re, subprocess, sys
+try:
+    tags = [t["name"] for t in json.load(sys.stdin) if re.match(r"^v[0-9]", t.get("name", ""))]
+except Exception:
+    sys.exit(1)
+if not tags:
+    sys.exit(1)
+latest = subprocess.check_output(["sort", "-V"], input="\n".join(tags) + "\n", text=True).strip().split("\n")[-1]
+print(latest)
+' <"$tmp" 2>/dev/null) || tag=""
+		rm -f "$tmp"
+		if [[ -n "$tag" ]]; then
+			printf '%s' "$tag"
+			return 0
+		fi
+	else
+		rm -f "$tmp"
+	fi
+	return 1
+}
+
 # Prints tag (e.g. v0.3.2) on stdout. On failure prints a human message to stderr and returns non-zero.
 fetch_github_latest_release_tag() {
 	local slug api tmp code body tag redirect loc
@@ -39,6 +72,10 @@ fetch_github_latest_release_tag() {
 			"https://github.com/${slug}/releases/latest" 2>/dev/null || true)
 		if [[ "$redirect" =~ /tag/(v[^/?#]+) ]]; then
 			tag="${BASH_REMATCH[1]}"
+			printf '%s' "$tag"
+			return 0
+		fi
+		if tag=$(fetch_newest_version_tag_from_github "$slug"); then
 			printf '%s' "$tag"
 			return 0
 		fi
