@@ -25,6 +25,7 @@ for cmd in \
 	v-backup-center-remove-remote \
 	v-backup-center-set-prefix \
 	v-backup-center-run \
+	v-backup-center-run-orchestrator \
 	v-backup-center-policy-get \
 	v-backup-center-policy-set \
 	v-backup-center-ensure-restic-cron \
@@ -104,7 +105,7 @@ if [[ -x "$MODULE/bin/v-backup-center-policy-get" ]]; then
 fi
 if [[ -x "$MODULE/bin/v-backup-center-set-schedule" ]] && \
 	crontab -u hestiaweb -l 2>/dev/null | grep -F 'hestia-backup-center' | grep -q 'v-backup-users' && \
-	! crontab -u hestiaweb -l 2>/dev/null | grep -F 'hestia-backup-center' | grep -q 'v-backup-center-run'; then
+	! crontab -u hestiaweb -l 2>/dev/null | grep -F 'hestia-backup-center' | grep -Eq 'v-backup-center-run(-orchestrator)?'; then
 	"$MODULE/bin/v-backup-center-set-schedule" --preset daily_4am >/dev/null 2>&1 || true
 fi
 

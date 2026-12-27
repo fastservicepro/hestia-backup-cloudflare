@@ -11,7 +11,7 @@ HESTIA_DIR="${HESTIA_DIR:-/usr/local/hestia}"
 HESTIA_CONF="${HESTIA_CONF:-/usr/local/hestia/conf/hestia.conf}"
 RCLONE_CONF="${RCLONE_CONF:-/root/.config/rclone/rclone.conf}"
 CRON_MARKER="hestia-backup-center"
-BACKUP_CRON_CMD="sudo /usr/local/hestia/bin/v-backup-center-run"
+BACKUP_CRON_CMD="sudo /usr/local/hestia/bin/v-backup-center-run-orchestrator"
 
 mkdir -p "$BC_DATA" "$BC_LOG_DIR" 2>/dev/null || true
 chmod 700 "$BC_DATA" 2>/dev/null || true

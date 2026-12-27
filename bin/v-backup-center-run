@@ -23,6 +23,10 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
+if [[ -n "$force_user" ]] && [[ "${SUDO_USER:-}" == "hestiaweb" ]]; then
+	die_json 1 "--user is not allowed via panel sudo"
+fi
+
 ensure_policy_layout
 
 if [[ -z "$force_user" ]]; then

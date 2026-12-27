@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Cron-only entry: hourly orchestrator with no extra arguments (not sudoable with --user).
+set -euo pipefail
+exec /usr/local/hestia/bin/v-backup-center-run

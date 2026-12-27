@@ -20,6 +20,7 @@ CMDS=(
 	v-backup-center-remove-remote
 	v-backup-center-set-prefix
 	v-backup-center-run
+	v-backup-center-run-orchestrator
 	v-backup-center-policy-get
 	v-backup-center-policy-set
 	v-backup-center-ensure-restic-cron

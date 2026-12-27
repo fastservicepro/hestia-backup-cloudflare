@@ -6,7 +6,7 @@ BC_POLICIES="${BC_POLICIES:-$BC_DATA/policies}"
 BC_POLICY_DEFAULT="${BC_POLICY_DEFAULT:-$BC_POLICIES/policy-default.json}"
 BC_POLICY_USERS="${BC_POLICY_USERS:-$BC_POLICIES/users}"
 BC_RUN_STATE="${BC_RUN_STATE:-$BC_DATA/run-state.json}"
-ORCHESTRATOR_CMD="${ORCHESTRATOR_CMD:-sudo /usr/local/hestia/bin/v-backup-center-run}"
+ORCHESTRATOR_CMD="${ORCHESTRATOR_CMD:-sudo /usr/local/hestia/bin/v-backup-center-run-orchestrator}"
 RESTIC_CRON_CMD="${RESTIC_CRON_CMD:-sudo /usr/local/hestia/bin/v-backup-users-restic}"
 RESTIC_CRON_MARKER="hestia-backup-center-restic"
 
@@ -449,7 +449,7 @@ text, new_line, marker = sys.argv[1], sys.argv[2], sys.argv[3]
 lines = [ln.rstrip("\n") for ln in text.splitlines()]
 filtered = []
 for ln in lines:
-    if marker in ln:
+    if ln.rstrip().endswith("# " + marker):
         continue
     if "v-backup-users" in ln and "v-backup-users-restic" not in ln:
         continue

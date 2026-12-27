@@ -78,6 +78,7 @@ CMDS=(
 	v-backup-center-remove-remote
 	v-backup-center-set-prefix
 	v-backup-center-run
+	v-backup-center-run-orchestrator
 	v-backup-center-policy-get
 	v-backup-center-policy-set
 	v-backup-center-ensure-restic-cron
@@ -127,6 +128,10 @@ fi
 chmod +x "$HOOK"
 
 "$DEST/hooks/post_install.sh"
+
+if [[ -x "$DEST/scripts/migrate-orchestrator-cron.sh" ]]; then
+	bash "$DEST/scripts/migrate-orchestrator-cron.sh" || true
+fi
 
 if [[ -x "$DEST/bin/v-backup-center-policy-get" ]]; then
 	"$DEST/bin/v-backup-center-policy-get" --default >/dev/null 2>&1 || true

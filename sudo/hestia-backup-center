@@ -20,7 +20,7 @@ hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-list-prefix
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-remove-remote *
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-prefix *
 
-hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-run ""
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-run-orchestrator
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-run --dry-run
 
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-get --all-effective
