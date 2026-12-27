@@ -551,59 +551,37 @@ write_hestiaweb_crontab() {
 }
 
 ensure_backup_cron() {
-	local schedule=$1
+	local schedule_cron=$1
+	local schedule_fields_json=${2:-}
 	ensure_policy_layout
 	migrate_v01_schedule_to_policy
 	local orch
 	orch=$(python3 -c "import json; print(json.load(open('$BC_POLICY_DEFAULT')).get('orchestrator_cron','0 * * * *'))" 2>/dev/null || echo "0 * * * *")
-	local def
+	local def merged
 	def=$(read_policy_default)
-	local full_cron
-	full_cron=$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d.get("schedule_cron") or "0 4 * * *")' "$def")
-	python3 - "$BC_POLICY_DEFAULT" "$schedule" <<'PY'
-import json, os, sys
-path, schedule = sys.argv[1], sys.argv[2]
-presets = {
-    "daily_2am": "0 2 * * *",
-    "daily_3am": "0 3 * * *",
-    "daily_4am": "0 4 * * *",
-    "weekly_sun_2am": "0 2 * * 0",
-    "weekly_sun_3am": "0 3 * * 0",
-}
-data = {}
-if os.path.isfile(path):
-    try:
-        data = json.load(open(path, encoding="utf-8"))
-    except Exception:
-        data = {}
-if schedule in presets:
-    data["schedule_preset"] = schedule
-    data["schedule_cron"] = presets[schedule]
-else:
-    data["schedule_cron"] = schedule
-    data["schedule_preset"] = data.get("schedule_preset") or "custom"
+	if [[ -n "$schedule_fields_json" ]]; then
+		merged=$(merge_schedule_into_policy_json "$def" "$schedule_fields_json")
+		if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); sys.exit(0 if "error" in d else 1)' "$merged" 2>/dev/null; then
+			die_json 2 "$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("error",""))' "$merged")"
+		fi
+	else
+		merged=$(python3 - "$def" "$schedule_cron" <<'PY'
+import json, sys
+data = json.loads(sys.argv[1])
+cron = sys.argv[2]
+data["schedule_cron"] = cron
+data["schedule_preset"] = data.get("schedule_preset") or "custom"
 data.setdefault("orchestrator_cron", "0 * * * *")
-with open(path, "w", encoding="utf-8") as f:
-    json.dump(data, f, indent=2)
-    f.write("\n")
+print(json.dumps(data))
 PY
+)
+	fi
+	write_policy_default "$merged"
 	ensure_orchestrator_cron "$orch"
 }
 
 find_backup_cron_line() {
-	read_hestiaweb_crontab | grep -F "$CRON_MARKER" | head -n1 || true
-}
-
-preset_to_cron() {
-	local preset=$1
-	case "$preset" in
-	daily_2am) echo "0 2 * * *" ;;
-	daily_3am) echo "0 3 * * *" ;;
-	daily_4am) echo "0 4 * * *" ;;
-	weekly_sun_2am) echo "0 2 * * 0" ;;
-	weekly_sun_3am) echo "0 3 * * 0" ;;
-	*) echo "" ;;
-	esac
+	read_hestiaweb_crontab | grep -F " # $CRON_MARKER" | grep -vF "${CRON_MARKER}-restic" | head -n1 || true
 }
 
 remote_bucket_path() {

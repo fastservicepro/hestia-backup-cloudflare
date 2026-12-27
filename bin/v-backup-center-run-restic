@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Cron entry: run stock v-backup-user-restic per user, skipping module-disabled users.
+set -euo pipefail
+source /usr/local/hestia-backup-center/lib/common.sh
+require_root
+
+ensure_policy_layout
+
+declare -a ran=()
+declare -a skipped=()
+
+while IFS= read -r user; do
+	[[ -n "$user" ]] || continue
+	if user_backups_disabled_in_policy "$user"; then
+		skipped+=("$user:backups_disabled")
+		continue
+	fi
+	incr=$(user_conf_field "$user" BACKUPS_INCREMENTAL)
+	if [[ "$(echo "$incr" | tr '[:upper:]' '[:lower:]')" != "yes" ]]; then
+		skipped+=("$user:incremental_off")
+		continue
+	fi
+	if [[ "$(user_conf_field "$user" SUSPENDED)" == "yes" ]]; then
+		skipped+=("$user:suspended")
+		continue
+	fi
+	if hestia_cmd v-backup-user-restic "$user"; then
+		ran+=("$user")
+		log_msg INFO "restic ok: $user"
+	else
+		skipped+=("$user:restic_failed")
+		log_msg ERR "restic failed: $user"
+	fi
+done < <(list_hestia_users)
+
+_json_array() {
+	local -a arr=("$@")
+	if ((${#arr[@]} == 0)); then
+		echo '[]'
+	else
+		python3 -c 'import json,sys; print(json.dumps(sys.argv[1:]))' "${arr[@]}"
+	fi
+}
+
+printf '{"ok":true,"ran":%s,"skipped":%s}\n' \
+	"$(_json_array "${ran[@]}")" "$(_json_array "${skipped[@]}")"

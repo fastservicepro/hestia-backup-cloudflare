@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-liner installer: clones the latest GitHub Release tag (not floating main).
 #
-#   curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.3/install-remote.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.4/install-remote.sh | bash
 #
 # Optional:
 #   bash install-remote.sh --ref v0.3.2

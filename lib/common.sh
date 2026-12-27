@@ -61,3 +61,5 @@ source /usr/local/hestia-backup-center/lib/hestia_helpers.sh 2>/dev/null || \
 	source "$(dirname "${BASH_SOURCE[0]}")/hestia_helpers.sh"
 source /usr/local/hestia-backup-center/lib/policy.sh 2>/dev/null || \
 	source "$(dirname "${BASH_SOURCE[0]}")/policy.sh"
+source /usr/local/hestia-backup-center/lib/schedule.sh 2>/dev/null || \
+	source "$(dirname "${BASH_SOURCE[0]}")/schedule.sh"

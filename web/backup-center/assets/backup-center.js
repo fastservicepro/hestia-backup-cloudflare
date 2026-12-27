@@ -3,7 +3,7 @@
 	if (!app) return;
 	const token = app.dataset.token || "";
 	let lastStatus = null;
-	let savedRemoteName = "r2backup";
+	let savedRemoteName = "r2hestia";
 
 	function api(action, body, method) {
 		method = method || "GET";
@@ -121,14 +121,106 @@
 		});
 	}
 
-	const SCHEDULE_PRESETS = [
-		{ value: "daily_2am", label: "Daily 02:00" },
-		{ value: "daily_3am", label: "Daily 03:00" },
-		{ value: "daily_4am", label: "Daily 04:00" },
-		{ value: "weekly_sun_2am", label: "Weekly Sun 02:00" },
-		{ value: "weekly_sun_3am", label: "Weekly Sun 03:00" },
-		{ value: "custom", label: _("Custom cron") },
+	const WEEKDAY_LABELS = [
+		_("Sunday"),
+		_("Monday"),
+		_("Tuesday"),
+		_("Wednesday"),
+		_("Thursday"),
+		_("Friday"),
+		_("Saturday"),
 	];
+
+	function hourSelectOptions(selected) {
+		let html = "";
+		for (let h = 0; h < 24; h++) {
+			const lbl = String(h).padStart(2, "0") + ":00";
+			html += `<option value="${h}" ${h === selected ? "selected" : ""}>${lbl}</option>`;
+		}
+		return html;
+	}
+
+	function inferScheduleFromPolicy(pd) {
+		if (!pd) return { mode: "daily", hour: 2, weekday: 0, interval: 7 };
+		let mode = (pd.schedule_mode || "").toLowerCase();
+		let hour = pd.schedule_hour != null ? parseInt(pd.schedule_hour, 10) : null;
+		let weekday = pd.schedule_weekday != null ? parseInt(pd.schedule_weekday, 10) : 0;
+		let interval = pd.schedule_interval_days != null ? parseInt(pd.schedule_interval_days, 10) : 7;
+		const preset = pd.schedule_preset || "";
+		const legacy = {
+			daily_2am: ["daily", 2],
+			daily_3am: ["daily", 3],
+			daily_4am: ["daily", 4],
+			weekly_sun_2am: ["weekly", 2, 0],
+			weekly_sun_3am: ["weekly", 3, 0],
+		};
+		if (legacy[preset]) {
+			const L = legacy[preset];
+			mode = L[0];
+			hour = L[1];
+			if (L[2] !== undefined) weekday = L[2];
+		} else if (preset.startsWith("daily_h")) {
+			mode = "daily";
+			hour = parseInt(preset.replace("daily_h", ""), 10);
+		} else if (preset.startsWith("weekly_dow")) {
+			const m = preset.match(/^weekly_dow(\d)_h(\d+)/);
+			if (m) {
+				mode = "weekly";
+				weekday = parseInt(m[1], 10);
+				hour = parseInt(m[2], 10);
+			}
+		} else if (preset.startsWith("interval_n")) {
+			const m = preset.match(/^interval_n(\d+)_h(\d+)/);
+			if (m) {
+				mode = "interval";
+				interval = parseInt(m[1], 10);
+				hour = parseInt(m[2], 10);
+			}
+		}
+		if (!mode) {
+			const cron = (pd.schedule_cron || "").trim();
+			const p = cron.split(/\s+/);
+			if (p.length === 5 && p[2] === "*" && p[3] === "*") {
+				hour = hour != null ? hour : parseInt(p[1], 10) || 2;
+				if (p[4] === "*") mode = "daily";
+				else {
+					mode = "weekly";
+					weekday = parseInt(p[4], 10) || 0;
+				}
+			} else {
+				mode = "daily";
+			}
+		}
+		if (hour == null || Number.isNaN(hour)) hour = 2;
+		return { mode, hour, weekday, interval };
+	}
+
+	function toggleScheduleFormMode(mode) {
+		const wd = document.getElementById("hbc-schedule-weekday-wrap");
+		const iv = document.getElementById("hbc-schedule-interval-wrap");
+		if (wd) wd.hidden = mode !== "weekly";
+		if (iv) iv.hidden = mode !== "interval";
+	}
+
+	function applyScheduleFromPolicy(pd) {
+		const s = inferScheduleFromPolicy(pd);
+		const modeEl = document.getElementById("hbc-schedule-mode");
+		const hourEl = document.getElementById("hbc-schedule-hour");
+		const wdEl = document.getElementById("hbc-schedule-weekday");
+		const ivEl = document.getElementById("hbc-schedule-interval");
+		if (modeEl) modeEl.value = s.mode;
+		toggleScheduleFormMode(s.mode);
+		if (hourEl) hourEl.innerHTML = hourSelectOptions(s.hour);
+		if (wdEl) wdEl.value = String(s.weekday);
+		if (ivEl) ivEl.value = String(s.interval);
+	}
+
+	function initScheduleForm() {
+		const hourEl = document.getElementById("hbc-schedule-hour");
+		if (hourEl && !hourEl.options.length) hourEl.innerHTML = hourSelectOptions(2);
+		const modeEl = document.getElementById("hbc-schedule-mode");
+		modeEl?.addEventListener("change", (ev) => toggleScheduleFormMode(ev.target.value));
+	}
 
 	function renderUsersTable(users) {
 		const wrap = document.getElementById("hbc-users-table");
@@ -141,8 +233,11 @@
 			.map((u) => {
 				const eff = u.effective || {};
 				const useDef = eff.use_server_default !== false;
-				const preset = eff.schedule_preset || "daily_4am";
-				const cronVal = eff.schedule_cron || "";
+				const sched = inferScheduleFromPolicy(eff);
+				const disabled =
+					u.backups_disabled === true ||
+					u.backups_disabled === "true" ||
+					(eff.backups_disabled === true || eff.backups_disabled === "true");
 				const incrVal = (u.backups_incremental || "no").toLowerCase() === "yes" ? "yes" : "no";
 				const incr = `<select class="form-control hbc-user-incr"><option value="yes" ${incrVal === "yes" ? "selected" : ""}>yes</option><option value="no" ${incrVal === "no" ? "selected" : ""}>no</option></select>`;
 				const keepDisplay =
@@ -155,16 +250,25 @@
 					useDef && eff.keep_backups != null && eff.keep_backups !== ""
 						? String(eff.keep_backups)
 						: "—";
-				const presetOpts = SCHEDULE_PRESETS.map(
-					(p) => `<option value="${p.value}" ${p.value === preset ? "selected" : ""}>${p.label}</option>`
+				const modeOpts = ["daily", "weekly", "interval"]
+					.map(
+						(m) =>
+							`<option value="${m}" ${m === sched.mode ? "selected" : ""}>${m === "daily" ? _("Daily") : m === "weekly" ? _("Weekly") : _("Every N days")}</option>`
+					)
+					.join("");
+				const wdOpts = WEEKDAY_LABELS.map(
+					(lbl, i) => `<option value="${i}" ${i === sched.weekday ? "selected" : ""}>${lbl}</option>`
 				).join("");
 				return `<tr data-user="${u.user}">
-					<td><strong>${u.user}</strong>${u.suspended === "yes" ? ' <span class="hbc-badge hbc-badge--warn">suspended</span>' : ""}</td>
+					<td><strong>${u.user}</strong>${u.suspended === "yes" ? ' <span class="hbc-badge hbc-badge--warn">suspended</span>' : ""}${disabled ? ' <span class="hbc-badge hbc-badge--warn">' + _("backups off") + "</span>" : ""}</td>
 					<td>BACKUPS=${u.backups || "—"}</td>
 					<td>${incr}</td>
+					<td><label class="u-text-small" title="${_("Skip full and incremental backups for this user")}"><input type="checkbox" class="hbc-backups-off" data-was-off="${disabled ? "1" : "0"}" ${disabled ? "checked" : ""}> ${_("All backups off")}</label></td>
 					<td><label class="u-text-small"><input type="checkbox" class="hbc-use-default" ${useDef ? "checked" : ""}> ${_("server default")}</label></td>
-					<td><select class="form-control hbc-user-preset" ${useDef ? "disabled" : ""}>${presetOpts}</select></td>
-					<td><input class="form-control form-control--cron hbc-user-cron" type="text" placeholder="0 4 * * *" value="${cronVal}" ${useDef || preset !== "custom" ? "disabled" : ""}></td>
+					<td><select class="form-control hbc-user-mode" ${useDef ? "disabled" : ""}>${modeOpts}</select></td>
+					<td><select class="form-control hbc-user-hour" ${useDef ? "disabled" : ""}>${hourSelectOptions(sched.hour)}</select></td>
+					<td class="hbc-user-weekday-cell"><select class="form-control hbc-user-weekday" ${useDef || sched.mode !== "weekly" ? "disabled" : ""}>${wdOpts}</select></td>
+					<td class="hbc-user-interval-cell"><input class="form-control hbc-user-interval" type="number" min="1" max="90" value="${sched.interval}" ${useDef || sched.mode !== "interval" ? "disabled" : ""}></td>
 					<td><input class="form-control hbc-user-keep" type="number" min="0" max="99" value="${keepDisplay}" placeholder="${keepPlaceholder}" title="${_("Optional BACKUPS override")}"></td>
 					<td><button type="button" class="button button-secondary hbc-save-user">${_("Save")}</button></td>
 					<td class="u-text-small">${u.last_full_at || "—"}</td>
@@ -172,25 +276,22 @@
 			})
 			.join("");
 		wrap.innerHTML = `<table class="hbc-users-table"><thead><tr>
-			<th>${_("User")}</th><th>BACKUPS</th><th>${_("Incremental")}</th><th>${_("Default")}</th>
-			<th>${_("Full preset")}</th><th>${_("Cron")}</th><th>${_("Keep")}</th><th></th><th>${_("Last full")}</th>
+			<th>${_("User")}</th><th>BACKUPS</th><th>${_("Incremental")}</th><th>${_("All off")}</th><th>${_("Default")}</th>
+			<th>${_("Type")}</th><th>${_("Hour")}</th><th>${_("Weekday")}</th><th>${_("N days")}</th><th>${_("Keep")}</th><th></th><th>${_("Last full")}</th>
 		</tr></thead><tbody>${rows}</tbody></table>`;
 
-		wrap.querySelectorAll(".hbc-use-default").forEach((cb) => {
-			cb.addEventListener("change", (ev) => {
-				const tr = ev.target.closest("tr");
-				const on = ev.target.checked;
-				tr.querySelector(".hbc-user-preset").disabled = on;
-				const preset = tr.querySelector(".hbc-user-preset").value;
-				tr.querySelector(".hbc-user-cron").disabled = on || preset !== "custom";
-			});
-		});
-		wrap.querySelectorAll(".hbc-user-preset").forEach((sel) => {
-			sel.addEventListener("change", (ev) => {
-				const tr = ev.target.closest("tr");
-				const custom = ev.target.value === "custom";
-				tr.querySelector(".hbc-user-cron").disabled = tr.querySelector(".hbc-use-default").checked || !custom;
-			});
+		function syncUserScheduleRow(tr) {
+			const useDef = tr.querySelector(".hbc-use-default").checked;
+			const off = tr.querySelector(".hbc-backups-off").checked;
+			const mode = tr.querySelector(".hbc-user-mode").value;
+			tr.querySelector(".hbc-user-mode").disabled = useDef || off;
+			tr.querySelector(".hbc-user-hour").disabled = useDef || off;
+			tr.querySelector(".hbc-user-weekday").disabled = useDef || off || mode !== "weekly";
+			tr.querySelector(".hbc-user-interval").disabled = useDef || off || mode !== "interval";
+		}
+		wrap.querySelectorAll("tbody tr").forEach((tr) => syncUserScheduleRow(tr));
+		wrap.querySelectorAll(".hbc-use-default, .hbc-backups-off, .hbc-user-mode").forEach((el) => {
+			el.addEventListener("change", (ev) => syncUserScheduleRow(ev.target.closest("tr")));
 		});
 		wrap.querySelectorAll(".hbc-save-user").forEach((btn) => {
 			btn.addEventListener("click", () => saveUserPolicy(btn.closest("tr")));
@@ -204,17 +305,27 @@
 		const fd = new FormData();
 		fd.append("action", "policy_set_user");
 		fd.append("user", user);
-		if (tr.querySelector(".hbc-use-default").checked) {
-			fd.append("use_server_default", "1");
-		} else {
-			const preset = tr.querySelector(".hbc-user-preset").value;
-			if (preset === "custom") {
-				fd.append("cron", tr.querySelector(".hbc-user-cron").value.trim());
+		const backupsOff = tr.querySelector(".hbc-backups-off").checked;
+		if (backupsOff) {
+			fd.append("backups_disabled", "yes");
+		} else if (tr.querySelector(".hbc-backups-off").dataset.wasOff === "1") {
+			fd.append("backups_disabled", "no");
+		}
+		if (!backupsOff) {
+			if (tr.querySelector(".hbc-use-default").checked) {
+				fd.append("use_server_default", "1");
 			} else {
-				fd.append("preset", preset);
+				fd.append("schedule_mode", tr.querySelector(".hbc-user-mode").value);
+				fd.append("schedule_hour", tr.querySelector(".hbc-user-hour").value);
+				if (tr.querySelector(".hbc-user-mode").value === "weekly") {
+					fd.append("schedule_weekday", tr.querySelector(".hbc-user-weekday").value);
+				}
+				if (tr.querySelector(".hbc-user-mode").value === "interval") {
+					fd.append("schedule_interval_days", tr.querySelector(".hbc-user-interval").value);
+				}
+				const keep = tr.querySelector(".hbc-user-keep").value.trim();
+				if (keep) fd.append("keep_backups", keep);
 			}
-			const keep = tr.querySelector(".hbc-user-keep").value.trim();
-			if (keep) fd.append("keep_backups", keep);
 		}
 		const incrSel = tr.querySelector(".hbc-user-incr");
 		if (incrSel) fd.append("backups_incremental", incrSel.value);
@@ -277,6 +388,21 @@
 		if (j.ok) loadStatus();
 	}
 
+	function biWarnHtml(en, ru, extra) {
+		const suffix = extra ? " " + extra : "";
+		return (
+			'<span class="hbc-bi">' +
+			'<span class="hbc-bi-en" lang="en">' +
+			en +
+			suffix +
+			"</span>" +
+			'<span class="hbc-bi-ru" lang="ru">' +
+			ru +
+			suffix +
+			"</span></span>"
+		);
+	}
+
 	function updateRemoteWarn() {
 		const warn = document.getElementById("hbc-remote-warn");
 		const inp = document.getElementById("hbc-remote");
@@ -284,13 +410,14 @@
 		const v = inp.value.trim();
 		const prev = savedRemoteName;
 		const enBase = app.dataset.remoteWarnEn || "";
+		const ruBase = app.dataset.remoteWarnRu || "";
 		if (prev && v && v !== prev && (lastStatus?.module_remotes || []).includes(prev)) {
 			warn.hidden = false;
 			warn.className = "u-text-small hbc-bi-hint";
-			warn.textContent = enBase + (enBase ? " " : "") + "(" + prev + ")";
+			warn.innerHTML = biWarnHtml(enBase, ruBase, prev);
 		} else {
 			warn.hidden = true;
-			warn.textContent = "";
+			warn.innerHTML = "";
 		}
 	}
 
@@ -343,7 +470,7 @@
 			log.textContent = _("Folders loaded:") + " " + j.prefixes.length;
 			log.classList.remove("hbc-log--error");
 		} else {
-			log.textContent = j.error || JSON.stringify(j, null, 2);
+			log.textContent = j.error || j.error_ru || JSON.stringify(j, null, 2);
 			log.classList.add("hbc-log--error");
 		}
 	}
@@ -378,6 +505,8 @@
 			}
 			if (j.module_remote) savedRemoteName = j.module_remote;
 			updateRemoteWarn();
+			if (j.policy_default) applyScheduleFromPolicy(j.policy_default);
+			if (j.policy_users) renderUsersTable(j.policy_users);
 		} catch (e) {
 			if (pre) pre.textContent = String(e);
 		}
@@ -440,7 +569,7 @@
 			}
 		} else {
 			log.classList.add("hbc-log--error");
-			let msg = j.error || _("Test failed") + "\n" + JSON.stringify(j, null, 2);
+			let msg = j.error_ru || _("Test failed") + "\n" + JSON.stringify(j, null, 2);
 			log.textContent = msg;
 		}
 	});
@@ -585,5 +714,6 @@
 		return s;
 	}
 
+	initScheduleForm();
 	loadStatus();
 })();

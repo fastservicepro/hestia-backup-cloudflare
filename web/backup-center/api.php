@@ -37,6 +37,42 @@ function bc_exec(string $cmd): array {
 	return [$return_var, $raw, $json];
 }
 
+function bc_schedule_payload_from_post(): array {
+	$preset = trim($_POST["preset"] ?? "");
+	if ($preset !== "") {
+		return ["preset" => $preset];
+	}
+	$mode = strtolower(trim($_POST["schedule_mode"] ?? $_POST["mode"] ?? ""));
+	$payload = [];
+	if ($mode !== "") {
+		$payload["mode"] = $mode;
+	}
+	$hour = trim($_POST["schedule_hour"] ?? $_POST["hour"] ?? "");
+	if ($hour !== "" && ctype_digit($hour)) {
+		$payload["hour"] = (int) $hour;
+	}
+	$dow = trim($_POST["schedule_weekday"] ?? $_POST["weekday"] ?? "");
+	if ($dow !== "" && ctype_digit($dow)) {
+		$payload["weekday"] = (int) $dow;
+	}
+	$interval = trim($_POST["schedule_interval_days"] ?? $_POST["interval_days"] ?? "");
+	if ($interval !== "" && ctype_digit($interval)) {
+		$payload["interval_days"] = (int) $interval;
+	}
+	$cron = trim($_POST["cron"] ?? "");
+	if ($cron !== "") {
+		$payload["cron"] = $cron;
+	}
+	return $payload;
+}
+
+function bc_schedule_json_tmp(array $payload): string {
+	$tmp = tempnam("/tmp", "hbcsched");
+	file_put_contents($tmp, json_encode($payload, JSON_UNESCAPED_SLASHES));
+	chmod($tmp, 0600);
+	return $tmp;
+}
+
 switch ($action) {
 	case "status":
 		[$rc, $raw, $json] = bc_exec("$bin /usr/local/hestia/bin/v-backup-center-status");
@@ -51,7 +87,7 @@ switch ($action) {
 		break;
 
 	case "configure_rclone":
-		$remote = trim($_POST["remote"] ?? "r2backup");
+		$remote = trim($_POST["remote"] ?? "r2hestia");
 		$access_key = trim($_POST["access_key"] ?? "");
 		$secret = $_POST["secret"] ?? "";
 		$endpoint = trim($_POST["endpoint"] ?? "");
@@ -87,17 +123,16 @@ switch ($action) {
 		break;
 
 	case "set_schedule":
-		$preset = trim($_POST["preset"] ?? "");
-		$cron = trim($_POST["cron"] ?? "");
-		if ($preset !== "") {
-			$cmd = "$bin /usr/local/hestia/bin/v-backup-center-set-schedule --preset " . escapeshellarg($preset);
-		} elseif ($cron !== "") {
-			$cmd = "$bin /usr/local/hestia/bin/v-backup-center-set-schedule --cron " . escapeshellarg($cron);
-		} else {
-			echo json_encode(["ok" => false, "error" => "preset or cron required"]);
+		$payload = bc_schedule_payload_from_post();
+		if ($payload === []) {
+			echo json_encode(["ok" => false, "error" => "schedule mode/hour or preset required"]);
 			exit();
 		}
-		[$rc, $raw, $json] = bc_exec($cmd);
+		$tmp = bc_schedule_json_tmp($payload);
+		[$rc, $raw, $json] = bc_exec(
+			"$bin /usr/local/hestia/bin/v-backup-center-set-schedule --json-file " . escapeshellarg($tmp)
+		);
+		@unlink($tmp);
 		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
 		break;
 
@@ -124,7 +159,7 @@ switch ($action) {
 		$secret = $_POST["secret"] ?? "";
 		$endpoint = trim($_POST["endpoint"] ?? "");
 		$bucket = trim($_POST["bucket"] ?? "");
-		$remote = trim($_POST["remote"] ?? "r2backup");
+		$remote = trim($_POST["remote"] ?? "r2hestia");
 		if ($access_key !== "" && $secret !== "" && $endpoint !== "" && $bucket !== "") {
 			if (!preg_match('/^[A-Za-z0-9_-]+$/', $remote)) {
 				echo json_encode(["ok" => false, "error" => "invalid remote name"]);
@@ -184,32 +219,42 @@ switch ($action) {
 			exit();
 		}
 		$useDefault = !empty($_POST["use_server_default"]);
-		$preset = trim($_POST["preset"] ?? "");
-		$cron = trim($_POST["cron"] ?? "");
 		$keep = preg_replace("/[^0-9]/", "", (string) ($_POST["keep_backups"] ?? ""));
+		$backupsOff = strtolower(trim($_POST["backups_disabled"] ?? ""));
+		if ($backupsOff === "yes" || $backupsOff === "no") {
+			$cmd = "$bin /usr/local/hestia/bin/v-backup-center-policy-set --user " . escapeshellarg($user)
+				. " --backups-disabled " . escapeshellarg($backupsOff);
+			$incr = strtolower(trim($_POST["backups_incremental"] ?? ""));
+			if ($incr === "yes" || $incr === "no") {
+				$cmd .= " --incremental " . escapeshellarg($incr);
+			}
+			[$rc, $raw, $json] = bc_exec($cmd);
+			echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
+			break;
+		}
+		$payload = ["target" => "user", "user" => $user];
 		if ($useDefault) {
-			$cmd = "$bin /usr/local/hestia/bin/v-backup-center-policy-set --user " . escapeshellarg($user) . " --use-server-default";
-		} elseif ($preset !== "") {
-			$cmd = "$bin /usr/local/hestia/bin/v-backup-center-policy-set --user " . escapeshellarg($user)
-				. " --preset " . escapeshellarg($preset);
-			if ($keep !== "") {
-				$cmd .= " --keep-backups " . escapeshellarg($keep);
-			}
-		} elseif ($cron !== "") {
-			$cmd = "$bin /usr/local/hestia/bin/v-backup-center-policy-set --user " . escapeshellarg($user)
-				. " --cron " . escapeshellarg($cron);
-			if ($keep !== "") {
-				$cmd .= " --keep-backups " . escapeshellarg($keep);
-			}
+			$payload["use_server_default"] = true;
 		} else {
-			echo json_encode(["ok" => false, "error" => "preset, cron, or use_server_default required"]);
-			exit();
+			$payload = array_merge($payload, bc_schedule_payload_from_post());
+			if ($keep !== "") {
+				$payload["keep_backups"] = (int) $keep;
+			}
 		}
 		$incr = strtolower(trim($_POST["backups_incremental"] ?? ""));
 		if ($incr === "yes" || $incr === "no") {
-			$cmd .= " --incremental " . escapeshellarg($incr);
+			$payload["incremental"] = $incr;
 		}
-		[$rc, $raw, $json] = bc_exec($cmd);
+		$hasSchedule = $useDefault || !empty($payload["preset"]) || !empty($payload["mode"]) || !empty($payload["cron"]);
+		if (!$hasSchedule) {
+			echo json_encode(["ok" => false, "error" => "schedule, use_server_default, or backups_disabled required"]);
+			exit();
+		}
+		$tmp = bc_schedule_json_tmp($payload);
+		[$rc, $raw, $json] = bc_exec(
+			"$bin /usr/local/hestia/bin/v-backup-center-policy-set --json-file " . escapeshellarg($tmp)
+		);
+		@unlink($tmp);
 		echo $json ? json_encode($json) : json_encode(["ok" => false, "error" => $raw, "code" => $rc]);
 		break;
 

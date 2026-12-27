@@ -1,3 +1,16 @@
+<?php
+if (!function_exists('hbc_bi')) {
+	function hbc_bi(string $en, string $ru): string {
+		return '<span class="hbc-bi">'
+			. '<span class="hbc-bi-en" lang="en">' . tohtml($en) . '</span>'
+			. '<span class="hbc-bi-ru" lang="ru">' . tohtml($ru) . '</span>'
+			. '</span>';
+	}
+	function hbc_hint(string $en, string $ru): string {
+		return '<p class="u-text-small hbc-bi-hint">' . hbc_bi($en, $ru) . '</p>';
+	}
+}
+?>
 <link rel="stylesheet" href="/backup-center/assets/backup-center.css">
 
 <div class="toolbar">
@@ -19,7 +32,10 @@
 
 <div class="container units">
 	<div class="hbc-wrap" id="hbc-app" data-token="<?= htmlentities($_SESSION["token"] ?? "") ?>"
-		data-remote-warn-en="<?= htmlentities(_("Changing the remote name leaves the old rclone remote on the server. Remove unused remotes on the Status tab or CLI: v-backup-center-remove-remote")) ?>">
+		data-remote-warn-en="<?= htmlentities(_("Changing the remote name leaves the old rclone remote on the server. Remove unused remotes on the Status tab or CLI: v-backup-center-remove-remote")) ?>"
+		data-remote-warn-ru="<?= htmlentities('Смена имени remote оставляет старый stanza rclone на сервере. Удалите лишние remote на вкладке Status или CLI: v-backup-center-remove-remote') ?>"
+		data-remote-same-en="<?= htmlentities(_('Saving updates the existing remote with this name; a new stanza is created only when the name changes.')) ?>"
+		data-remote-same-ru="<?= htmlentities('Сохранение обновляет существующий remote с этим именем; новый stanza создаётся только при другом имени.') ?>">
 
 		<ol class="hbc-steps">
 			<li class="is-active" data-step="1"><i class="fas fa-gauge"></i> <?= _("Status") ?></li>
@@ -40,9 +56,9 @@
 						<li><?= _("Bucket") ?> — <code>my-backups-bucket</code></li>
 						<li><?= _("Access key ID") ?> — <code>R2_ACCESS_KEY_ID</code></li>
 						<li><?= _("Secret access key") ?> — <code>••••••••</code> (<?= _("shown once when you save") ?>)</li>
-						<li><?= _("rclone remote name") ?> — <code>r2backup</code> (<?= _("letters, digits, _ -") ?>)</li>
+						<li><?= _("rclone remote name") ?> — <code>r2hestia</code> (<?= _("letters, digits, _ -") ?>)</li>
 					</ul>
-					<p class="u-text-small u-mt10"><strong><?= _("Optional") ?>:</strong> <?= _("Prefix (folder in bucket), e.g.") ?> <code>server1</code> — <?= _("empty = bucket root") ?>.</p>
+					<p class="u-text-small u-mt10"><strong><?= _("Optional") ?>:</strong> <?= _("Prefix (folder in bucket), e.g.") ?> <code>s21</code> — <?= _("empty = bucket root") ?>.</p>
 					<p class="u-text-small u-mt10"><strong><?= _("This module does not ask for") ?>:</strong>
 						<?= _("Cloudflare dashboard password; separate Account ID field (only inside endpoint URL); manual rclone.conf edits; restic repo password (Hestia creates per-user restic.conf).") ?>
 					</p>
@@ -56,13 +72,13 @@
 			<div class="hbc-restic-box u-mb20" id="hbc-restic-panel">
 				<h2 class="u-text-large u-mb10"><i class="fas fa-history icon-blue"></i> <?= _("Incremental (restic)") ?></h2>
 				<p class="u-text-small u-mb10 hbc-note">
-					<strong><?= _("Full (tar)") ?></strong> — <?= _("archives in R2; download as a file from the panel Backups list.") ?>
-					<strong><?= _("Incremental (restic)") ?></strong> — <?= _("separate snapshots, not a .tar chain; restore via Backups → Incremental (v-restore-user-restic), not by downloading one tar.") ?>
-					<?= _("Restic cleanup runs forget --prune after each v-backup-user-restic using the fields below (-1 = off).") ?>
+					<strong>Полные (tar)</strong> — архивы в R2, скачивание как файл в панели «Backups».
+					<strong>Инкрементальные (restic)</strong> — отдельные снимки (snapshots), не цепочка .tar; в четверг выбираете снимок за четверг или ближайший и восстанавливаете через «Backups → Incremental» (v-restore-user-restic), а не скачивание одного tar.
+					Очистка restic — <code>forget --prune</code> после каждого v-backup-user-restic по полям ниже (-1 = выкл.).
 				</p>
 				<p class="u-text-small u-mb10 hbc-note">
-					<strong><?= _("Keep full (Retention tab)") ?></strong> = <?= _("full tar only (BACKUPS= in packages, rclone).") ?>
-					<strong><?= _("Keep incremental") ?></strong> = <?= _("SNAPSHOTS / KEEP_DAILY… in restic.conf (below); not the same as “2 full”.") ?>
+					<strong>Keep full (вкладка Retention)</strong> = только полные tar (BACKUPS= в пакетах, rclone).
+					<strong>Keep incremental</strong> = SNAPSHOTS / KEEP_DAILY… в restic.conf (ниже), не путать с «2 full».
 				</p>
 				<div id="hbc-restic-summary" class="hbc-summary u-mb10">…</div>
 				<form id="hbc-incremental-form" class="form u-mb10">
@@ -124,7 +140,7 @@
 					<i class="fas fa-vial"></i> <?= _("Test R2 connection") ?>
 				</button>
 				<button type="button" class="button button-secondary" id="hbc-check-update-btn">
-					<i class="fas fa-cloud-arrow-down"></i> <?= _("Check for updates") ?>
+					<i class="fas fa-cloud-arrow-down"></i> <?= hbc_bi("Check for updates", "Проверить обновления") ?>
 				</button>
 			</div>
 			<div id="hbc-test-result" class="hbc-log hbc-log--error" hidden></div>
@@ -144,77 +160,113 @@
 		</section>
 
 		<section class="hbc-panel" data-panel="2">
-			<h1 class="u-mb10"><i class="fas fa-plug icon-orange"></i> <?= _("Connect Cloudflare R2") ?></h1>
-			<p class="u-text-small hbc-bi-hint u-mb10"><?= _("Secrets are passed once to a root CLI via a mode-0600 temp file; they are not shown again in the panel after save.") ?></p>
-			<p class="hbc-note"><?= _("Saving updates the existing remote with this name; a new rclone stanza is created only when the name changes.") ?></p>
+			<h1 class="u-mb10"><i class="fas fa-plug icon-orange"></i> <?= hbc_bi("Connect Cloudflare R2", "Подключение Cloudflare R2") ?></h1>
+			<?= hbc_hint(
+				"Secrets are passed once to a root CLI via a mode-0600 temp file; they are not shown again in the panel after save.",
+				"Секреты один раз передаются в root CLI через временный файл 0600; после сохранения в панели больше не отображаются."
+			) ?>
+			<p class="hbc-note"><?= hbc_bi(
+				"Saving updates the existing remote with this name; a new rclone stanza is created only when the name changes.",
+				"Сохранение обновляет существующий remote с этим именем; новый stanza rclone создаётся только при другом имени."
+			) ?></p>
 			<details class="hbc-bi-box" open>
-				<summary><?= _("Private R2 setup (required)") ?></summary>
+				<summary><?= hbc_bi("Private R2 setup (required)", "Приватная настройка R2 (обязательно)") ?></summary>
 				<div class="u-mt10">
-					<p class="u-text-small hbc-bi-hint"><?= _("In Cloudflare: create a bucket and do NOT enable public access. Do not attach a public r2.dev URL to backup data — backups must stay private (S3 API + keys only).") ?></p>
-					<p class="u-text-small hbc-bi-hint"><?= _("Create an R2 API token limited to this bucket (Object Read & Write). Paste Access Key ID and Secret here. The module does not use your Cloudflare account password.") ?></p>
-					<p class="u-text-small hbc-bi-hint"><?= _("The rclone stanza uses provider Cloudflare and no S3 ACL header (R2 rejects acl=private on upload). Privacy comes from bucket settings and token scope, not from a public URL.") ?></p>
-					<p class="u-text-small u-mt10"><strong><?= _("Fill in this form") ?>:</strong></p>
+					<?= hbc_hint(
+						"In Cloudflare: create a bucket and do NOT enable public access. Do not attach a public r2.dev URL to backup data — backups must stay private (S3 API + keys only).",
+						"В Cloudflare: создайте bucket и НЕ включайте публичный доступ. Не привязывайте публичный URL r2.dev к данным бэкапов — архивы должны быть только приватными (S3 API + ключи)."
+					) ?>
+					<?= hbc_hint(
+						"Create an R2 API token limited to this bucket (Object Read & Write). Paste Access Key ID and Secret here. The module does not use your Cloudflare account password.",
+						"Создайте API-токен R2 только для этого bucket (чтение и запись объектов). Вставьте Access Key ID и Secret сюда. Пароль входа в Cloudflare модулю не нужен."
+					) ?>
+					<?= hbc_hint(
+						"The rclone stanza uses provider Cloudflare and no S3 ACL header (R2 rejects acl=private on upload). Privacy comes from bucket settings and token scope, not from a public URL.",
+						"Stanza rclone: provider Cloudflare, без заголовка S3 ACL (R2 отклоняет acl=private при загрузке). Приватность — настройки bucket и scope токена, а не публичный URL."
+					) ?>
+					<p class="u-text-small u-mt10"><strong><?= hbc_bi("Fill in this form", "Заполните в форме") ?>:</strong></p>
 					<ul class="u-text-small">
-						<li><?= _("S3 endpoint") ?> — <code>https://&lt;account-id&gt;.r2.cloudflarestorage.com</code></li>
-						<li><?= _("Bucket name") ?></li>
-						<li><?= _("Access key ID + secret access key (R2 token)") ?></li>
-						<li><?= _("Optional prefix (folder inside bucket, e.g. server1)") ?></li>
-						<li><?= _("rclone remote name (default r2backup)") ?></li>
+						<li><?= hbc_bi("S3 endpoint", "S3 endpoint") ?> — <code>https://&lt;account-id&gt;.r2.cloudflarestorage.com</code></li>
+						<li><?= hbc_bi("Bucket name", "Имя bucket") ?></li>
+						<li><?= hbc_bi("Access key ID + secret access key (R2 token)", "Access key ID + secret (токен R2)") ?></li>
+						<li><?= hbc_bi("Optional prefix (folder inside bucket, e.g. s21)", "Необязательный prefix (папка в bucket, напр. s21)") ?></li>
+						<li><?= hbc_bi("rclone remote name (default r2hestia)", "Имя remote rclone (по умолчанию r2hestia)") ?></li>
 					</ul>
-					<p class="u-text-small u-mt10"><strong><?= _("Do not fill / not needed") ?>:</strong></p>
+					<p class="u-text-small u-mt10"><strong><?= hbc_bi("Do not fill / not needed", "Не заполняйте / не нужно") ?>:</strong></p>
 					<ul class="u-text-small">
-						<li><?= _("Separate Account ID field (only inside the endpoint URL)") ?></li>
-						<li><?= _("Cloudflare dashboard login password") ?></li>
-						<li><?= _("Public bucket URL or r2.dev link for backups") ?></li>
-						<li><?= _("Manual rclone.conf edits or restic repository password (Hestia sets per-user restic.conf)") ?></li>
+						<li><?= hbc_bi("Separate Account ID field (only inside the endpoint URL)", "Отдельное поле Account ID (только внутри URL endpoint)") ?></li>
+						<li><?= hbc_bi("Cloudflare dashboard login password", "Пароль входа в панель Cloudflare") ?></li>
+						<li><?= hbc_bi("Public bucket URL or r2.dev link for backups", "Публичный URL bucket или ссылка r2.dev для бэкапов") ?></li>
+						<li><?= hbc_bi("Manual rclone.conf edits or restic repository password (Hestia sets per-user restic.conf)", "Ручное редактирование rclone.conf или пароль репозитория restic (Hestia задаёт restic.conf на пользователя)") ?></li>
 					</ul>
 				</div>
 			</details>
 			<p class="u-mb10 u-text-small hbc-bi-hint" id="hbc-remote-warn" hidden></p>
 			<form id="hbc-r2-form" class="form">
 				<div class="form-group">
-					<label class="form-label" for="hbc-remote"><?= _("rclone remote name") ?></label>
-					<input class="form-control" type="text" id="hbc-remote" name="remote" value="r2backup" required pattern="[A-Za-z0-9_-]+">
-					<p class="u-text-small"><?= _("Recommended default: r2backup. Letters, digits, underscore, hyphen only.") ?></p>
+					<label class="form-label hbc-form-label" for="hbc-remote"><?= hbc_bi("rclone remote name", "Имя remote rclone") ?></label>
+					<input class="form-control" type="text" id="hbc-remote" name="remote" value="r2hestia" required pattern="[A-Za-z0-9_-]+">
+					<?= hbc_hint(
+						"Recommended default: r2hestia. Letters, digits, underscore, hyphen only.",
+						"Рекомендуется: r2hestia. Только буквы, цифры, _ и -."
+					) ?>
 				</div>
 				<div class="form-group">
-					<label class="form-label" for="hbc-endpoint"><?= _("S3 endpoint (R2)") ?></label>
+					<label class="form-label hbc-form-label" for="hbc-endpoint"><?= hbc_bi("S3 endpoint (R2)", "S3 endpoint (R2)") ?></label>
 					<input class="form-control" type="url" id="hbc-endpoint" name="endpoint" required placeholder="https://&lt;accountid&gt;.r2.cloudflarestorage.com">
-					<p class="u-text-small"><?= _("From Cloudflare R2 → bucket → S3 API. Format: https://&lt;account-id&gt;.r2.cloudflarestorage.com (not a public r2.dev host).") ?></p>
+					<?= hbc_hint(
+						"From Cloudflare R2 → bucket → S3 API. Format: https://&lt;account-id&gt;.r2.cloudflarestorage.com (not a public r2.dev host).",
+						"Из Cloudflare R2 → bucket → S3 API. Формат: https://&lt;account-id&gt;.r2.cloudflarestorage.com (не публичный хост r2.dev)."
+					) ?>
 				</div>
 				<div class="form-group">
-					<label class="form-label" for="hbc-bucket"><?= _("Bucket") ?></label>
+					<label class="form-label hbc-form-label" for="hbc-bucket"><?= hbc_bi("Bucket", "Bucket") ?></label>
 					<input class="form-control" type="text" id="hbc-bucket" name="bucket" required>
-					<p class="u-text-small"><?= _("Exact bucket name. Bucket must remain private (no public access in Cloudflare).") ?></p>
+					<?= hbc_hint(
+						"Exact bucket name. Bucket must remain private (no public access in Cloudflare).",
+						"Точное имя bucket. Bucket должен оставаться приватным (без публичного доступа в Cloudflare)."
+					) ?>
 				</div>
 				<div class="hbc-prefix-picker" id="hbc-prefix-picker" hidden>
-					<label class="form-label" for="hbc-prefix-select"><?= _("Folder prefix in bucket") ?></label>
+					<label class="form-label hbc-form-label" for="hbc-prefix-select"><?= hbc_bi("Folder prefix in bucket", "Папка-prefix в bucket") ?></label>
 					<select class="form-control" id="hbc-prefix-select"></select>
-					<p class="u-text-small u-mt10"><?= _("Or enter a new prefix below:") ?></p>
-					<input class="form-control u-mt10" type="text" id="hbc-prefix-new" name="prefix_new" placeholder="server1">
+					<?= hbc_hint("Or enter a new prefix below:", "Или введите новый prefix ниже:") ?>
+					<input class="form-control u-mt10" type="text" id="hbc-prefix-new" name="prefix_new" placeholder="s21">
 				</div>
 				<div class="form-group">
-					<label class="form-label" for="hbc-prefix"><?= _("Prefix (path)") ?></label>
-					<input class="form-control" type="text" id="hbc-prefix" name="prefix" placeholder="server1">
-					<p class="u-text-small"><?= _("Optional subfolder for all backup objects (full tar and restic). Empty = bucket root.") ?></p>
+					<label class="form-label hbc-form-label" for="hbc-prefix"><?= hbc_bi("Prefix (path)", "Prefix (путь)") ?></label>
+					<input class="form-control" type="text" id="hbc-prefix" name="prefix" placeholder="s21">
+					<?= hbc_hint(
+						"Optional subfolder for all backup objects (full tar and restic). Empty = bucket root.",
+						"Необязательная подпапка для всех объектов бэкапа (полные tar и restic). Пусто = корень bucket."
+					) ?>
 				</div>
 				<div class="form-group">
-					<label class="form-label" for="hbc-access-key"><?= _("Access key ID") ?></label>
+					<label class="form-label hbc-form-label" for="hbc-access-key"><?= hbc_bi("Access key ID", "Access key ID") ?></label>
 					<input class="form-control" type="text" id="hbc-access-key" name="access_key" required autocomplete="off">
-					<p class="u-text-small"><?= _("From R2 API token (Object Read & Write on this bucket). Re-enter on save if you change keys.") ?></p>
+					<?= hbc_hint(
+						"From R2 API token (Object Read & Write on this bucket). Re-enter on save if you change keys.",
+						"Из API-токена R2 (чтение/запись объектов в этом bucket). При смене ключей введите снова при сохранении."
+					) ?>
 				</div>
 				<div class="form-group">
-					<label class="form-label" for="hbc-secret"><?= _("Secret access key") ?></label>
+					<label class="form-label hbc-form-label" for="hbc-secret"><?= hbc_bi("Secret access key", "Secret access key") ?></label>
 					<input class="form-control" type="password" id="hbc-secret" name="secret" required autocomplete="new-password">
-					<p class="u-text-small"><?= _("Shown once when the token is created; required each time you save new credentials.") ?></p>
+					<?= hbc_hint(
+						"Shown once when the token is created; required each time you save new credentials.",
+						"Показывается один раз при создании токена; нужен при каждом сохранении новых учётных данных."
+					) ?>
 				</div>
 				<div class="hbc-actions">
 					<button type="button" class="button button-secondary" id="hbc-list-prefixes-btn">
-						<i class="fas fa-folder-tree"></i> <?= _("Load folders") ?>
+						<i class="fas fa-folder-tree"></i> <?= hbc_bi("Load folders", "Загрузить папки") ?>
 					</button>
-					<button type="submit" class="button" id="hbc-save-r2"><i class="fas fa-save"></i> <?= _("Save &amp; register backup host") ?></button>
+					<button type="submit" class="button" id="hbc-save-r2"><i class="fas fa-save"></i> <?= hbc_bi("Save &amp; register backup host", "Сохранить и зарегистрировать backup host") ?></button>
 				</div>
-				<p class="u-text-small hbc-bi-hint"><?= _("Save registers Hestia BACKUP_SYSTEM=rclone and v-add-backup-host. Does not overwrite saved values until you submit the form.") ?></p>
+				<?= hbc_hint(
+					"Save registers Hestia BACKUP_SYSTEM=rclone and v-add-backup-host. Does not overwrite saved values until you submit the form.",
+					"Сохранение выставляет BACKUP_SYSTEM=rclone и v-add-backup-host. Сохранённые значения не меняются, пока вы не отправите форму."
+				) ?>
 			</form>
 			<pre class="hbc-log" id="hbc-r2-log" hidden></pre>
 		</section>
@@ -225,14 +277,32 @@
 			<p class="u-mb10 u-text-small hbc-note"><?= _("Per-user overrides: Users tab. Users with custom full schedules still need BACKUPS&gt;0 in user.conf. Restic-only users may set BACKUPS=0 to skip full tar.") ?></p>
 			<form id="hbc-schedule-form" class="form">
 				<div class="form-group">
-					<label class="form-label" for="hbc-preset"><?= _("Preset") ?></label>
-					<select class="form-control" id="hbc-preset" name="preset">
-						<option value="daily_2am">Daily 02:00</option>
-						<option value="daily_3am">Daily 03:00</option>
-						<option value="daily_4am">Daily 04:00</option>
-						<option value="weekly_sun_2am">Weekly Sun 02:00</option>
-						<option value="weekly_sun_3am">Weekly Sun 03:00</option>
+					<label class="form-label" for="hbc-schedule-mode"><?= _("Schedule type") ?></label>
+					<select class="form-control" id="hbc-schedule-mode" name="schedule_mode">
+						<option value="daily"><?= _("Daily") ?></option>
+						<option value="weekly"><?= _("Weekly") ?></option>
+						<option value="interval"><?= _("Every N days") ?></option>
 					</select>
+				</div>
+				<div class="form-group" id="hbc-schedule-weekday-wrap" hidden>
+					<label class="form-label" for="hbc-schedule-weekday"><?= _("Weekday") ?></label>
+					<select class="form-control" id="hbc-schedule-weekday" name="schedule_weekday">
+						<option value="0"><?= _("Sunday") ?></option>
+						<option value="1"><?= _("Monday") ?></option>
+						<option value="2"><?= _("Tuesday") ?></option>
+						<option value="3"><?= _("Wednesday") ?></option>
+						<option value="4"><?= _("Thursday") ?></option>
+						<option value="5"><?= _("Friday") ?></option>
+						<option value="6"><?= _("Saturday") ?></option>
+					</select>
+				</div>
+				<div class="form-group" id="hbc-schedule-interval-wrap" hidden>
+					<label class="form-label" for="hbc-schedule-interval"><?= _("Days between full backups") ?></label>
+					<input class="form-control" type="number" id="hbc-schedule-interval" name="schedule_interval_days" min="1" max="90" value="7">
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="hbc-schedule-hour"><?= _("Hour (server local time, 0–23)") ?></label>
+					<select class="form-control" id="hbc-schedule-hour" name="schedule_hour"></select>
 				</div>
 				<button type="submit" class="button"><i class="fas fa-calendar-check"></i> <?= _("Apply schedule") ?></button>
 			</form>
@@ -242,7 +312,7 @@
 		<section class="hbc-panel" data-panel="4">
 			<h1 class="u-mb10"><i class="fas fa-layer-group icon-purple"></i> <?= _("Retention (BACKUPS=)") ?></h1>
 			<p class="u-mb10 u-text-small"><?= _("Sets how many full backups Hestia keeps per user (BACKUPS= in every hosting package). This is a count, not days.") ?></p>
-			<p class="u-mb10 u-text-small hbc-note"><?= _("Full tar only in R2 (older copies are pruned by stock v-backup-user when over the limit). Restic snapshots are configured on Status → Incremental (SNAPSHOTS, KEEP_DAILY…).") ?></p>
+			<p class="u-mb10 u-text-small hbc-note">Только <strong>полные tar</strong> в R2 (старые удаляются штатным v-backup-user при превышении лимита). Снимки restic настраиваются на вкладке Status → Incremental (SNAPSHOTS, KEEP_DAILY…).</p>
 			<form id="hbc-retention-form" class="form">
 				<div class="form-group">
 					<label class="form-label" for="hbc-retention"><?= _("Number of full backups kept per user") ?></label>

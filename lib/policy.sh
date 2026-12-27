@@ -7,7 +7,7 @@ BC_POLICY_DEFAULT="${BC_POLICY_DEFAULT:-$BC_POLICIES/policy-default.json}"
 BC_POLICY_USERS="${BC_POLICY_USERS:-$BC_POLICIES/users}"
 BC_RUN_STATE="${BC_RUN_STATE:-$BC_DATA/run-state.json}"
 ORCHESTRATOR_CMD="${ORCHESTRATOR_CMD:-sudo /usr/local/hestia/bin/v-backup-center-run-orchestrator}"
-RESTIC_CRON_CMD="${RESTIC_CRON_CMD:-sudo /usr/local/hestia/bin/v-backup-users-restic}"
+RESTIC_CRON_CMD="${RESTIC_CRON_CMD:-sudo /usr/local/hestia/bin/v-backup-center-run-restic}"
 RESTIC_CRON_MARKER="hestia-backup-center-restic"
 
 ensure_policy_layout() {
@@ -155,7 +155,12 @@ if use_default is False or override.get("use_server_default") is False:
         "use_server_default": False,
         "schedule_preset": preset or None,
         "schedule_cron": cron,
+        "schedule_mode": override.get("schedule_mode"),
+        "schedule_hour": override.get("schedule_hour"),
+        "schedule_weekday": override.get("schedule_weekday"),
+        "schedule_interval_days": override.get("schedule_interval_days"),
         "keep_backups": keep,
+        "backups_disabled": override.get("backups_disabled"),
         "source": "user",
     }
 else:
@@ -163,7 +168,12 @@ else:
         "use_server_default": True,
         "schedule_preset": default.get("schedule_preset"),
         "schedule_cron": default.get("schedule_cron", "0 4 * * *"),
+        "schedule_mode": default.get("schedule_mode"),
+        "schedule_hour": default.get("schedule_hour"),
+        "schedule_weekday": default.get("schedule_weekday"),
+        "schedule_interval_days": default.get("schedule_interval_days"),
         "keep_backups": default.get("keep_backups"),
+        "backups_disabled": override.get("backups_disabled"),
         "source": "server_default",
     }
 print(json.dumps(out))
@@ -213,7 +223,12 @@ if os.path.isdir(users_root):
                 "use_server_default": False,
                 "schedule_preset": override.get("schedule_preset"),
                 "schedule_cron": override.get("schedule_cron", ""),
+                "schedule_mode": override.get("schedule_mode"),
+                "schedule_hour": override.get("schedule_hour"),
+                "schedule_weekday": override.get("schedule_weekday"),
+                "schedule_interval_days": override.get("schedule_interval_days"),
                 "keep_backups": override.get("keep_backups"),
+                "backups_disabled": override.get("backups_disabled"),
                 "source": "user",
             }
         else:
@@ -221,7 +236,12 @@ if os.path.isdir(users_root):
                 "use_server_default": True,
                 "schedule_preset": default.get("schedule_preset"),
                 "schedule_cron": default.get("schedule_cron", "0 4 * * *"),
+                "schedule_mode": default.get("schedule_mode"),
+                "schedule_hour": default.get("schedule_hour"),
+                "schedule_weekday": default.get("schedule_weekday"),
+                "schedule_interval_days": default.get("schedule_interval_days"),
                 "keep_backups": default.get("keep_backups"),
+                "backups_disabled": override.get("backups_disabled"),
                 "source": "server_default",
             }
         suspended = conf_field(name, "SUSPENDED")
@@ -230,6 +250,7 @@ if os.path.isdir(users_root):
             "suspended": suspended,
             "backups": conf_field(name, "BACKUPS"),
             "backups_incremental": conf_field(name, "BACKUPS_INCREMENTAL"),
+            "backups_disabled": override.get("backups_disabled"),
             "policy_override": override if override else None,
             "effective": eff,
             "last_full_at": (run_state.get("users") or {}).get(name),
@@ -325,10 +346,8 @@ PY
 
 user_full_is_due() {
 	local user=$1
-	local eff cron last verdict
+	local eff last verdict
 	eff=$(effective_user_policy_json "$user")
-	cron=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("schedule_cron") or "")' "$eff")
-	[[ -n "$cron" ]] || return 1
 	last=$(python3 - "$BC_RUN_STATE" "$user" <<'PY'
 import json, os, sys
 path, user = sys.argv[1:3]
@@ -339,54 +358,76 @@ d = json.load(open(path, encoding="utf-8"))
 print((d.get("users") or {}).get(user, ""))
 PY
 )
-	verdict=$(python3 - "$cron" "$last" <<'PY'
-import sys
+	verdict=$(python3 - "$eff" "$last" <<'PY'
+import json, sys
 from datetime import datetime, timedelta
 
-cron = sys.argv[1].strip()
+eff = json.loads(sys.argv[1])
 last_s = (sys.argv[2] if len(sys.argv) > 2 else "").strip()
+cron = (eff.get("schedule_cron") or "").strip()
+mode = (eff.get("schedule_mode") or "").strip().lower()
+interval_days = eff.get("schedule_interval_days")
+hour_i = eff.get("schedule_hour")
 now = datetime.now().astimezone()
-parts = cron.split()
-if len(parts) != 5:
-    print("no")
-    sys.exit(0)
-minute, hour, dom, month, dow = parts
-try:
-    hour_i, minute_i = int(hour), int(minute)
-except ValueError:
-    print("no")
-    sys.exit(0)
-last = None
-if last_s:
+
+def parse_last():
+    if not last_s:
+        return None
     try:
         last = datetime.fromisoformat(last_s.replace("Z", "+00:00"))
     except Exception:
-        last = None
-    if last is not None:
-        if last.tzinfo is None:
-            last = last.replace(tzinfo=now.tzinfo)
+        return None
+    if last.tzinfo is None:
+        return last.replace(tzinfo=now.tzinfo)
+    return last.astimezone(now.tzinfo)
+
+last = parse_last()
+
+def cron_due():
+    parts = cron.split()
+    if len(parts) != 5:
+        return False
+    minute, hour, dom, month, dow = parts
+    try:
+        h_i, m_i = int(hour), int(minute)
+    except ValueError:
+        return False
+    if dom == "*" and month == "*":
+        if dow == "*":
+            slot = now.replace(hour=h_i, minute=m_i, second=0, microsecond=0)
+            if now >= slot:
+                return last is None or last < slot
         else:
-            last = last.astimezone(now.tzinfo)
-due = False
-if dom == "*" and month == "*":
-    if dow == "*":
-        slot = now.replace(hour=hour_i, minute=minute_i, second=0, microsecond=0)
-        if now >= slot:
-            due = last is None or last < slot
+            try:
+                target_dow = int(dow)
+            except ValueError:
+                target_dow = 0
+            py_dow = 6 if target_dow == 0 else (target_dow - 1) % 7
+            days_back = (now.weekday() - py_dow) % 7
+            slot = (now - timedelta(days=days_back)).replace(
+                hour=h_i, minute=m_i, second=0, microsecond=0
+            )
+            if now >= slot:
+                return last is None or last < slot
     else:
-        try:
-            target_dow = int(dow)
-        except ValueError:
-            target_dow = 0
-        py_dow = 6 if target_dow == 0 else (target_dow - 1) % 7
-        days_back = (now.weekday() - py_dow) % 7
-        slot = (now - timedelta(days=days_back)).replace(
-            hour=hour_i, minute=minute_i, second=0, microsecond=0
-        )
+        return last is None or (now - last) >= timedelta(hours=23)
+    return False
+
+due = False
+if mode == "interval" and interval_days:
+    try:
+        n = int(interval_days)
+        h = int(hour_i) if hour_i is not None else 2
+    except (TypeError, ValueError):
+        n = 0
+        h = 2
+    if 1 <= n <= 90:
+        slot = now.replace(hour=h, minute=0, second=0, microsecond=0)
         if now >= slot:
-            due = last is None or last < slot
-else:
-    due = last is None or (now - last) >= timedelta(hours=23)
+            if last is None or (now - last) >= timedelta(days=n):
+                due = True
+elif cron:
+    due = cron_due()
 print("yes" if due else "no")
 PY
 )

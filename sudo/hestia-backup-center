@@ -13,6 +13,7 @@ hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-schedul
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-schedule --preset weekly_sun_2am
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-schedule --preset weekly_sun_3am
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-schedule --cron *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-schedule --json-file *
 
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-retention *
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-test ""
@@ -22,6 +23,7 @@ hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-remove-remo
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-set-prefix *
 
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-run-orchestrator
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-run-restic
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-run --dry-run
 
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-get --all-effective
@@ -63,6 +65,9 @@ hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set 
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --preset weekly_sun_3am --incremental no
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --preset weekly_sun_3am --keep-backups * --incremental yes
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --preset weekly_sun_3am --keep-backups * --incremental no
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --json-file *
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --backups-disabled yes
+hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --backups-disabled no
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --use-server-default
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --use-server-default --incremental yes
 hestiaweb ALL=(root) NOPASSWD: /usr/local/hestia/bin/v-backup-center-policy-set --user * --use-server-default --incremental no

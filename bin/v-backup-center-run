@@ -50,6 +50,10 @@ declare -a skipped=()
 run_one() {
 	local user=$1
 	local skip_due=${2:-0}
+	if user_backups_disabled_in_policy "$user"; then
+		skipped+=("$user:backups_disabled")
+		return 0
+	fi
 	if ! user_backups_enabled "$user"; then
 		skipped+=("$user:BACKUPS<=0")
 		return 0
