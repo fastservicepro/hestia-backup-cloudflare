@@ -1,6 +1,6 @@
 # Operations — hestia-backup-center
 
-Module version: **0.3.17**. Paths below are the post-`install.sh` layout on a Hestia server.
+Module version: **0.3.18**. Paths below are the post-`install.sh` layout on a Hestia server.
 
 ---
 
@@ -82,6 +82,8 @@ sudo /usr/local/hestia/bin/v-backup-center-test-due-logic
 `v-backup-center-check-update` compares the installed `VERSION` with the latest public GitHub Release, or the newest `v*` tag when no Release exists.
 
 Panel **Install update** runs `v-backup-center-install-update`. If the HTTP request times out, the panel polls `v-backup-center-update-status` until the job finishes.
+
+`install-remote.sh` must fetch the requested tag even when `/usr/local/src/hestia-backup-cloudflare` is a shallow clone created with `git clone --branch OLD_TAG --depth 1`. That clone pins `remote.origin.fetch` to the original tag. The installer rewrites the fetch refspec, fetches the requested tag, and reclones if the existing tree cannot be updated.
 
 ---
 

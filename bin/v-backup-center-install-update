@@ -13,6 +13,10 @@ if [[ ! -f "$installer" ]]; then
 	die_json 2 "install-remote.sh missing under module root"
 fi
 chmod 755 "$installer" 2>/dev/null || true
+# Copy out of the module tree: install.sh rsyncs over $BC_ROOT while this runs.
+installer_run=$(mktemp /tmp/hbc-install-remote.XXXXXX)
+cp "$installer" "$installer_run"
+chmod 755 "$installer_run"
 
 mkdir -p "$BC_DATA" "$BC_LOG_DIR"
 lock="$UPDATE_LOCK"
@@ -32,12 +36,14 @@ write_update_job "running" "Installing latest GitHub release" ""
 log="$BC_LOG_DIR/install-update.log"
 : >"$log"
 
-if ! bash "$installer" >"$log" 2>&1; then
+if ! bash "$installer_run" >"$log" 2>&1; then
+	rm -f "$installer_run"
 	err=$(tail -n 12 "$log" | tr -d '\r' | sed 's/[][a-zA-Z0-9_-]\{20,\}[]/***REDACTED***/g' || true)
 	[[ -z "$err" ]] && err="install-remote.sh failed"
 	write_update_job "error" "$err" ""
 	die_json 3 "$err"
 fi
+rm -f "$installer_run"
 
 installed=$(tr -d '[:space:]' <"$BC_ROOT/VERSION" 2>/dev/null || echo "unknown")
 write_update_job "ok" "module files upgraded; R2 data directory unchanged" "$installed"

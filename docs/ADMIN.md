@@ -1,6 +1,6 @@
 # Administrator guide — hestia-backup-center
 
-Module version for this document: **0.3.17**.
+Module version for this document: **0.3.18**.
 
 Access: Hestia **admin** account, not **look** mode. URL: **`/backup-center/`**. From the backup list: **Backups** → **Backup center**.
 
@@ -82,7 +82,7 @@ sudo /usr/local/hestia/bin/v-backup-center-auto-update-set --no
 sudo /usr/local/hestia/bin/v-backup-center-auto-update-set --yes
 ```
 
-A server that is still on a release without **Install update** needs one SSH install of the current tag. After that, panel **Install update** and optional automatic updates work.
+A server on 0.3.16 or 0.3.17 needs one SSH install of the current tag with the GitHub `install-remote.sh` one-liner. After that, panel **Install update** and optional automatic updates work.
 
 ---
 

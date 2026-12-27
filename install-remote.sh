@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # One-liner installer: clones the latest GitHub Release tag (not floating main).
 #
-#   curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.17/install-remote.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.18/install-remote.sh | bash
 #
 # Optional:
-#   bash install-remote.sh --ref v0.3.2
+#   bash install-remote.sh --ref v0.3.18
 set -euo pipefail
 
 if [[ $(id -u) -ne 0 ]]; then
@@ -135,26 +135,45 @@ for cmd in git rclone python3 rsync curl; do
 	fi
 done
 
-mkdir -p "$(dirname "$SRC_DIR")"
-if [[ -d "$SRC_DIR/.git" ]]; then
-	git -C "$SRC_DIR" fetch origin --prune
-	git -C "$SRC_DIR" fetch --tags --force
-	git -C "$SRC_DIR" checkout "$REF"
-	if git -C "$SRC_DIR" rev-parse --verify "origin/$REF" >/dev/null 2>&1; then
-		git -C "$SRC_DIR" reset --hard "origin/$REF"
-	else
-		git -C "$SRC_DIR" reset --hard "$REF"
-	fi
-else
+clone_release_ref() {
+	local ref=$1
 	rm -rf "$SRC_DIR"
-	if ! git clone --branch "$REF" --depth 1 "$REPO_URL" "$SRC_DIR" 2>/dev/null; then
-		echo "Git clone failed for ref ${REF} (repo may be private or missing). Copy this directory to the server and run install.sh:" >&2
+	if ! git clone --branch "$ref" --depth 1 "$REPO_URL" "$SRC_DIR"; then
+		echo "Git clone failed for ref ${ref} (repo may be private or missing). Copy this directory to the server and run install.sh:" >&2
 		echo "  scp -r hestia-backup-cloudflare root@server:/usr/local/src/" >&2
 		echo "  ssh root@server 'bash /usr/local/src/hestia-backup-cloudflare/install.sh'" >&2
-		exit 1
+		return 1
 	fi
-fi
+}
 
+refresh_release_clone() {
+	local ref=$1
+	# git clone --branch TAG --depth 1 pins remote.origin.fetch to that one tag.
+	# A later panel update then cannot see a newer tag, and fetch fails if the
+	# original tag was removed from GitHub.
+	if [[ ! -d "$SRC_DIR/.git" ]]; then
+		clone_release_ref "$ref"
+		return
+	fi
+
+	git -C "$SRC_DIR" remote set-url origin "$REPO_URL" >/dev/null 2>&1 || true
+	git -C "$SRC_DIR" config --replace-all remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+	git -C "$SRC_DIR" config --add remote.origin.fetch '+refs/tags/*:refs/tags/*'
+
+	if git -C "$SRC_DIR" fetch --depth 1 --force origin "refs/tags/${ref}:refs/tags/${ref}" \
+		&& git -C "$SRC_DIR" checkout -f "$ref" \
+		&& git -C "$SRC_DIR" reset --hard "$ref"; then
+		return 0
+	fi
+
+	echo "Existing clone could not fetch ${ref}; recloning." >&2
+	clone_release_ref "$ref"
+}
+
+mkdir -p "$(dirname "$SRC_DIR")"
+refresh_release_clone "$REF"
+
+chmod 755 "$SRC_DIR/install.sh" "$SRC_DIR/install-remote.sh" "$SRC_DIR/uninstall.sh" 2>/dev/null || true
 bash "$SRC_DIR/install.sh"
 installed=$(tr -d '[:space:]' </usr/local/hestia-backup-center/VERSION 2>/dev/null || echo "unknown")
 echo "==> Installed hestia-backup-center ${installed} from ${REF}"

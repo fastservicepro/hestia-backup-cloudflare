@@ -1,6 +1,6 @@
 # hestia-backup-cloudflare
 
-**Version 0.3.17** (see [`VERSION`](VERSION))
+**Version 0.3.18** (see [`VERSION`](VERSION))
 
 Third-party add-on for [Hestia Control Panel](https://hestiacp.com/). It helps you point Hestia at **Cloudflare R2** (via **rclone**), run **scheduled full user backups** (stock `v-backup-user` tar uploads), manage **incremental restic** settings (stock Hestia CLIs), and restore a user account through Hestia’s own restore queue.
 
@@ -40,10 +40,10 @@ bash /path/to/hestia-backup-cloudflare/install.sh
 Optional one-liner (`install-remote.sh` clones the **latest GitHub Release**, or the newest `v*` tag when no Release exists; it never installs floating `main`):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.17/install-remote.sh | bash
+curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.18/install-remote.sh | bash
 ```
 
-Pin a specific release: `HESTIA_BACKUP_CENTER_REF=v0.3.17 bash install-remote.sh` or `--ref TAG`.
+Pin a specific release: `HESTIA_BACKUP_CENTER_REF=v0.3.18 bash install-remote.sh` or `--ref TAG`.
 
 To upgrade an existing install from the panel, use **Status → Check for updates** and **Install update**, or run as root:
 
@@ -53,7 +53,13 @@ bash /usr/local/hestia-backup-center/install-remote.sh
 
 That upgrade replaces module files only. It does not rewrite saved R2 settings, retention, or schedules.
 
-A server that is still on a release without the panel **Install update** action needs one SSH run of `install-remote.sh` to reach this version. After that, panel updates work.
+A server on 0.3.16 or 0.3.17 needs one SSH install of this tag. Those builds cannot finish **Install update**: 0.3.16 requires an executable `install-remote.sh` that Git does not set, and 0.3.17 reuses a shallow clone pinned to an older tag. Run the GitHub installer, not the local copy:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/fastservicepro/hestia-backup-cloudflare/v0.3.18/install-remote.sh | bash
+```
+
+After that, panel **Install update** can fetch later tags.
 
 ## Uninstall
 
